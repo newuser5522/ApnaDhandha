@@ -14,7 +14,7 @@ export function AuthPanel({ initialMode }: { initialMode: Mode }) {
   const [form, setForm] = useState({
     name: "",
     organizationName: "",
-    organizationStateCode: "24",
+    organizationStateCode: "",
     organizationGstin: "",
     email: "",
     password: "",
