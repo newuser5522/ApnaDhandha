@@ -188,7 +188,7 @@ function Field({
   label, value, onChange, placeholder, type = "text", autoComplete, icon, inputMode, maxLength,
 }: {
   label: string; value: string; onChange: (value: string) => void; placeholder: string;
-  type?: string; autoComplete?: string; icon?: React.ReactNode; inputMode?: "numeric" | "text"; maxLength?: number;
+  type?: string; autoComplete?: string; icon?: ReactNode; inputMode?: "numeric" | "text"; maxLength?: number;
 }) {
   return <div>
     <label className="mb-1.5 block text-sm font-medium text-slate-700">{label}</label>
