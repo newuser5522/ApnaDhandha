@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import {
@@ -20,7 +20,6 @@ export const dynamic = "force-dynamic";
 
 type RouteContext = { params: Promise<{ orgSlug: string; invoiceId: string }> };
 
-const inboundTypes = ["opening", "purchase", "adjustment_in", "transfer_in", "return_in"] as const;
 
 function fyFor(date: string) {
   const [year, month] = date.split("-").map(Number);
@@ -66,7 +65,7 @@ export async function POST(request: Request, { params }: RouteContext) {
       }).from(products).where(and(
         eq(products.organizationId, membership.organizationId),
         inArray(products.id, itemProductIds),
-      )) : [];
+      )).for("update") : [];
       const productById = new Map(catalog.map(item => [item.id, item]));
       if (catalog.length !== itemProductIds.length) throw new Error("PRODUCT_NOT_FOUND");
 
@@ -109,37 +108,44 @@ export async function POST(request: Request, { params }: RouteContext) {
       }> = [];
 
       if (invoice.type === "sales_invoice") {
+        const requiredByProduct = new Map<string, number>();
         for (const item of items) {
           if (!item.productId) continue;
           const product = productById.get(item.productId);
           if (!product?.trackInventory) continue;
           if (!warehouse) throw new Error("MAIN_WAREHOUSE_MISSING");
+          requiredByProduct.set(
+            item.productId,
+            (requiredByProduct.get(item.productId) ?? 0) + Number(item.quantity),
+          );
+        }
 
+        for (const [productId, required] of requiredByProduct) {
+          const product = productById.get(productId);
+          if (!product) throw new Error("PRODUCT_NOT_FOUND");
           const [balance] = await tx.select({
             quantity: sql<string>`coalesce(sum(case when ${stockMovements.movementType} in ('opening','purchase','adjustment_in','transfer_in','return_in') then ${stockMovements.quantity}::numeric else -${stockMovements.quantity}::numeric end),0)`,
             value: sql<string>`coalesce(sum(case when ${stockMovements.movementType} in ('opening','purchase','adjustment_in','transfer_in','return_in') then (${stockMovements.quantity}::numeric * ${stockMovements.unitCost}::numeric) else -(${stockMovements.quantity}::numeric * ${stockMovements.unitCost}::numeric) end),0)`,
           }).from(stockMovements).where(and(
             eq(stockMovements.organizationId, membership.organizationId),
-            eq(stockMovements.productId, item.productId),
+            eq(stockMovements.productId, productId),
             eq(stockMovements.warehouseId, warehouse.id),
           ));
 
           const available = Number(balance.quantity);
-          const required = Number(item.quantity);
           if (!Number.isFinite(available) || available + 0.0000001 < required) {
             throw new Error(`INSUFFICIENT_STOCK:${product.name}:${available.toFixed(4)}:${required.toFixed(4)}`);
           }
           const averageCost = available > 0 ? Number(balance.value) / available : 0;
-          const lineCost = required * averageCost;
-          costOfGoodsSold += lineCost;
+          costOfGoodsSold += required * averageCost;
           movements.push({
-            productId: product.id,
+            productId,
             movementType: "sale",
-            quantity: item.quantity,
+            quantity: required.toFixed(4),
             unitCost: averageCost.toFixed(4),
           });
         }
-
+      } else {
         addLine("1100", Number(invoice.grandTotal), 0, "Trade receivables");
         addLine("4000", 0, Number(invoice.taxableTotal), "Sales revenue");
         addLine("2110", 0, Number(invoice.cgstTotal), "Output CGST");
@@ -193,7 +199,7 @@ export async function POST(request: Request, { params }: RouteContext) {
 
       if (movements.length && !warehouse) throw new Error("MAIN_WAREHOUSE_MISSING");
 
-      const journalId = crypto.randomUUID();
+      const journalId = randomUUID();
       const journalNumber = `JE/${fyFor(invoice.issueDate)}/${randomBytes(4).toString("hex").toUpperCase()}`;
       await tx.insert(journalEntries).values({
         id: journalId,
