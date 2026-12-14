@@ -48,7 +48,7 @@ try {
     console.log(`Applying ${migrationName}...`);
     // Migration files contain trusted, version-controlled SQL. Execute the whole
     // file in the surrounding transaction so partial schema creation is rolled back.
-    await tx.unsafe(migrationSql, [], { simple: true });
+    await tx.unsafe(migrationSql);
     await tx`
       INSERT INTO apna_schema_migrations (name, checksum)
       VALUES (${migrationName}, ${checksum})
