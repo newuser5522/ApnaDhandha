@@ -4,6 +4,7 @@ import { memberships, organizations, users } from "@/lib/db/schema";
 import { createSession } from "@/lib/auth";
 import { isSameOriginMutation, jsonError, noStoreJson } from "@/lib/http";
 import { isValidEmail, normalizeEmail, verifyPassword } from "@/lib/security";
+import { clearLoginAttempts, consumeLoginAttempt } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -21,6 +22,10 @@ export async function POST(request: Request) {
   }
 
   const email = normalizeEmail(input.email);
+  const rateLimit = await consumeLoginAttempt(email);
+  if (!rateLimit.allowed) {
+    return jsonError("Too many sign-in attempts. Try again in 15 minutes.", 429);
+  }
   const [user] = await db.select({
     id: users.id,
     name: users.name,
@@ -47,6 +52,7 @@ export async function POST(request: Request) {
     ))
     .limit(1);
 
+  await clearLoginAttempts(email);
   await createSession(user.id);
   return noStoreJson({
     user: { id: user.id, name: user.name, email: user.email },
