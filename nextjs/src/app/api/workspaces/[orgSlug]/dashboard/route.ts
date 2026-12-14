@@ -2,14 +2,14 @@ import { and, count, desc, eq, gte, inArray, lt, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { invoices, parties, products } from "@/lib/db/schema";
 import { jsonError, noStoreJson } from "@/lib/http";
-import { workspaceForRequest } from "@/lib/workspace-api";
+import { workspaceForModuleRequest } from "@/lib/workspace-api";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function GET(_request: Request, { params }: { params: Promise<{ orgSlug: string }> }) {
   const { orgSlug } = await params;
-  const membership = await workspaceForRequest(orgSlug);
+  const membership = await workspaceForModuleRequest(orgSlug, "dashboard");
   if (!membership) return jsonError("Workspace not found or access denied.", 404);
 
   const today = new Intl.DateTimeFormat("en-CA", {
