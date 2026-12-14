@@ -1,4 +1,4 @@
-import { and, asc, eq, ilike, or } from "drizzle-orm";
+import { and, asc, eq, ilike, inArray, or } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { parties } from "@/lib/db/schema";
 import { isSameOriginMutation, jsonError, noStoreJson } from "@/lib/http";
@@ -25,7 +25,9 @@ export async function GET(request: Request, { params }: RouteContext) {
     ilike(parties.email, `%${search}%`),
     ilike(parties.phone, `%${search}%`),
   )!);
-  if (kind === "customer" || kind === "supplier" || kind === "both") filters.push(eq(parties.kind, kind));
+  if (kind === "customer") filters.push(inArray(parties.kind, ["customer", "both"]));
+  if (kind === "supplier") filters.push(inArray(parties.kind, ["supplier", "both"]));
+  if (kind === "both") filters.push(eq(parties.kind, "both"));
 
   const rows = await db.select({
     id: parties.id,
