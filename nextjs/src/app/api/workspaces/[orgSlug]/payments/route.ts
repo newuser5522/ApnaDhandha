@@ -3,7 +3,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { db } from "@/lib/db";
 import { accounts, auditLogs, invoices, journalEntries, journalLines, parties, paymentAllocations, payments } from "@/lib/db/schema";
 import { isSameOriginMutation, jsonError, noStoreJson } from "@/lib/http";
-import { canWriteBusinessData, workspaceForRequest } from "@/lib/workspace-api";
+import { canWriteBusinessData, workspaceForModuleRequest } from "@/lib/workspace-api";
 
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
@@ -12,7 +12,7 @@ const fy=(date:string)=>{const [y,m]=date.split("-").map(Number);const s=m>=4?y:
 
 export async function GET(_request:Request,{params}:RouteContext){
   const {orgSlug}=await params;
-  const member=await workspaceForRequest(orgSlug);
+  const member=await workspaceForModuleRequest(orgSlug, "finance");
   if(!member)return jsonError("Workspace not found or access denied.",404);
   const rows=await db.select({
     id:payments.id,direction:payments.direction,amount:payments.amount,paymentDate:payments.paymentDate,
@@ -30,7 +30,7 @@ export async function GET(_request:Request,{params}:RouteContext){
 export async function POST(request:Request,{params}:RouteContext){
   if(!isSameOriginMutation(request))return jsonError("Request origin rejected.",403);
   const {orgSlug}=await params;
-  const member=await workspaceForRequest(orgSlug);
+  const member=await workspaceForModuleRequest(orgSlug, "finance");
   if(!member)return jsonError("Workspace not found or access denied.",404);
   if(!canWriteBusinessData(member.role))return jsonError("You do not have permission to record payments.",403);
   let body:unknown;try{body=await request.json();}catch{return jsonError("Invalid request body.");}
