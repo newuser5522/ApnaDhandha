@@ -5,6 +5,7 @@ import {
   accounts,
   auditLogs,
   invoices,
+  organizationModules,
   invoiceItems,
   journalEntries,
   journalLines,
@@ -47,6 +48,15 @@ export async function POST(request: Request, { params }: RouteContext) {
 
       if (!invoice) throw new Error("INVOICE_NOT_FOUND");
       if (invoice.type !== "sales_invoice" && invoice.type !== "purchase_bill") throw new Error("ONLY_BILLS_CAN_POST");
+      const moduleKey = invoice.type === "sales_invoice" ? "sales" : "purchases";
+      const [enabledModule] = await tx.select({ enabled: organizationModules.enabled })
+        .from(organizationModules)
+        .where(and(
+          eq(organizationModules.organizationId, membership.organizationId),
+          eq(organizationModules.moduleKey, moduleKey),
+        ))
+        .limit(1);
+      if (!enabledModule?.enabled) throw new Error("MODULE_DISABLED");
       if (invoice.status !== "draft") throw new Error("INVOICE_NOT_DRAFT");
 
       const items = await tx.select().from(invoiceItems).where(and(
@@ -232,6 +242,7 @@ export async function POST(request: Request, { params }: RouteContext) {
           unitCost: movement.unitCost,
           referenceType: invoice.type,
           referenceId: invoice.id,
+          occurredAt: new Date(invoice.issueDate + "T12:00:00.000Z"),
           createdBy: membership.userId,
         })));
       }
@@ -268,6 +279,7 @@ export async function POST(request: Request, { params }: RouteContext) {
   } catch (error) {
     const message = error instanceof Error ? error.message : "";
     if (message === "INVOICE_NOT_FOUND") return jsonError("Invoice not found.", 404);
+    if (message === "MODULE_DISABLED") return jsonError("This business module is disabled for the workspace.", 404);
     if (message === "ONLY_BILLS_CAN_POST") return jsonError("Only sales invoices and purchase bills can be posted.", 400);
     if (message === "INVOICE_NOT_DRAFT") return jsonError("Only draft documents can be posted.", 409);
     if (message === "INVOICE_EMPTY") return jsonError("An invoice with no lines cannot be posted.", 400);
