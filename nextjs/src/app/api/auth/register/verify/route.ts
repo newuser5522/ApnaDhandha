@@ -11,6 +11,7 @@ import {
   organizationModules,
   organizations,
   registrationChallenges,
+  warehouses,
   users,
 } from "@/lib/db/schema";
 import { createSession } from "@/lib/auth";
@@ -24,7 +25,9 @@ export const dynamic = "force-dynamic";
 const defaultAccounts = [
   ["1000", "Cash", "asset"], ["1010", "Bank", "asset"],
   ["1100", "Accounts receivable", "asset"], ["1200", "Inventory", "asset"],
-  ["2000", "Accounts payable", "liability"], ["2100", "GST payable", "liability"],
+  ["2000", "Accounts payable", "liability"], ["2100", "GST payable control", "liability"],
+  ["2110", "CGST payable", "liability"], ["2120", "SGST payable", "liability"],
+  ["2130", "IGST payable", "liability"], ["2140", "Cess payable", "liability"],
   ["3000", "Owner capital", "equity"], ["4000", "Sales revenue", "income"],
   ["4100", "Other income", "income"], ["5000", "Cost of goods sold", "expense"],
   ["6000", "Operating expenses", "expense"],
@@ -71,6 +74,8 @@ export async function POST(request: Request) {
     const [organization] = await tx.insert(organizations).values({
       name: challenge.organizationName,
       slug: orgSlug,
+      stateCode: challenge.organizationStateCode,
+      gstin: challenge.organizationGstin,
     }).returning({ id: organizations.id, name: organizations.name, slug: organizations.slug });
 
     const [user] = await tx.insert(users).values({
@@ -87,10 +92,19 @@ export async function POST(request: Request) {
       status: "active",
     });
 
-    await tx.insert(branches).values({
+    const [headOffice] = await tx.insert(branches).values({
       organizationId: organization.id,
       name: "Head office",
       code: "HQ",
+      stateCode: challenge.organizationStateCode,
+      gstin: challenge.organizationGstin,
+    }).returning({ id: branches.id });
+
+    await tx.insert(warehouses).values({
+      organizationId: organization.id,
+      branchId: headOffice.id,
+      name: "Main warehouse",
+      code: "MAIN",
     });
 
     await tx.insert(moduleCatalog).values(moduleDefinitions.map((module) => ({
