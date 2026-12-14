@@ -4,7 +4,7 @@ import { memberships, organizations, users } from "@/lib/db/schema";
 import { createSession } from "@/lib/auth";
 import { isSameOriginMutation, jsonError, noStoreJson } from "@/lib/http";
 import { isValidEmail, normalizeEmail, verifyPassword } from "@/lib/security";
-import { clearLoginAttempts, consumeLoginAttempt } from "@/lib/rate-limit";
+import { clearLoginAttempts, loginBlockStatus, recordLoginFailure } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -22,8 +22,8 @@ export async function POST(request: Request) {
   }
 
   const email = normalizeEmail(input.email);
-  const rateLimit = await consumeLoginAttempt(email);
-  if (!rateLimit.allowed) {
+  const rateLimit = await loginBlockStatus(email);
+  if (rateLimit.blocked) {
     return jsonError("Too many sign-in attempts. Try again in 15 minutes.", 429);
   }
   const [user] = await db.select({
@@ -36,6 +36,10 @@ export async function POST(request: Request) {
 
   const valid = await verifyPassword(input.password, user?.passwordHash ?? "invalid");
   if (!user || user.status !== "active" || !valid) {
+    const failure = await recordLoginFailure(email);
+    if (failure.blocked) {
+      return jsonError("Too many sign-in attempts. Try again in 15 minutes.", 429);
+    }
     return jsonError("Email or password is incorrect.", 401);
   }
 
