@@ -115,6 +115,7 @@ export const memberships = pgTable("memberships", {
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 }, (t) => [
   uniqueIndex("membership_org_user_uq").on(t.organizationId, t.userId),
+  uniqueIndex("membership_user_org_uq").on(t.userId, t.organizationId),
   index("membership_user_status_idx").on(t.userId, t.status),
 ]);
 
@@ -128,7 +129,10 @@ export const invitations = pgTable("invitations", {
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
   acceptedAt: timestamp("accepted_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
-}, (t) => [index("invitations_org_email_idx").on(t.organizationId, t.email)]);
+}, (t) => [
+  index("invitations_org_email_idx").on(t.organizationId, t.email),
+  foreignKey({ columns: [t.invitedBy, t.organizationId], foreignColumns: [memberships.userId, memberships.organizationId], name: "invitation_member_org_fk" }),
+]);
 
 export const branches = pgTable("branches", {
   id: uuid("id").defaultRandom().primaryKey(),
@@ -259,6 +263,7 @@ export const invoices = pgTable("invoices", {
   index("invoice_org_party_idx").on(t.organizationId, t.partyId),
   foreignKey({ columns: [t.partyId, t.organizationId], foreignColumns: [parties.id, parties.organizationId], name: "invoice_party_org_fk" }),
   foreignKey({ columns: [t.branchId, t.organizationId], foreignColumns: [branches.id, branches.organizationId], name: "invoice_branch_org_fk" }),
+  foreignKey({ columns: [t.createdBy, t.organizationId], foreignColumns: [memberships.userId, memberships.organizationId], name: "invoice_creator_member_org_fk" }),
 ]);
 
 export const invoiceItems = pgTable("invoice_items", {
@@ -301,6 +306,7 @@ export const payments = pgTable("payments", {
   foreignKey({ columns: [t.partyId, t.organizationId], foreignColumns: [parties.id, parties.organizationId], name: "payment_party_org_fk" }),
   uniqueIndex("payment_id_org_uq").on(t.id, t.organizationId),
   index("payments_org_date_idx").on(t.organizationId, t.paymentDate),
+  foreignKey({ columns: [t.createdBy, t.organizationId], foreignColumns: [memberships.userId, memberships.organizationId], name: "payment_creator_member_org_fk" }),
 ]);
 
 export const paymentAllocations = pgTable("payment_allocations", {
@@ -333,6 +339,7 @@ export const stockMovements = pgTable("stock_movements", {
   foreignKey({ columns: [t.warehouseId, t.organizationId], foreignColumns: [warehouses.id, warehouses.organizationId], name: "stock_warehouse_org_fk" }),
   index("stock_ledger_org_product_idx").on(t.organizationId, t.productId, t.occurredAt),
   index("stock_ledger_org_warehouse_idx").on(t.organizationId, t.warehouseId, t.occurredAt),
+  foreignKey({ columns: [t.createdBy, t.organizationId], foreignColumns: [memberships.userId, memberships.organizationId], name: "stock_creator_member_org_fk" }),
 ]);
 
 export const expenses = pgTable("expenses", {
@@ -353,6 +360,7 @@ export const expenses = pgTable("expenses", {
   foreignKey({ columns: [t.branchId, t.organizationId], foreignColumns: [branches.id, branches.organizationId], name: "expense_branch_org_fk" }),
   foreignKey({ columns: [t.partyId, t.organizationId], foreignColumns: [parties.id, parties.organizationId], name: "expense_party_org_fk" }),
   index("expenses_org_date_idx").on(t.organizationId, t.expenseDate),
+  foreignKey({ columns: [t.createdBy, t.organizationId], foreignColumns: [memberships.userId, memberships.organizationId], name: "expense_creator_member_org_fk" }),
 ]);
 
 export const accounts = pgTable("accounts", {
@@ -386,6 +394,7 @@ export const journalEntries = pgTable("journal_entries", {
   uniqueIndex("journal_org_number_uq").on(t.organizationId, t.entryNumber),
   uniqueIndex("journal_id_org_uq").on(t.id, t.organizationId),
   index("journal_org_date_idx").on(t.organizationId, t.entryDate),
+  foreignKey({ columns: [t.createdBy, t.organizationId], foreignColumns: [memberships.userId, memberships.organizationId], name: "journal_creator_member_org_fk" }),
 ]);
 
 export const journalLines = pgTable("journal_lines", {
@@ -411,7 +420,10 @@ export const auditLogs = pgTable("audit_logs", {
   entityId: uuid("entity_id"),
   metadata: jsonb("metadata").$type<Record<string, unknown>>().notNull().default({}),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
-}, (t) => [index("audit_org_created_idx").on(t.organizationId, t.createdAt)]);
+}, (t) => [
+  index("audit_org_created_idx").on(t.organizationId, t.createdAt),
+  foreignKey({ columns: [t.actorUserId, t.organizationId], foreignColumns: [memberships.userId, memberships.organizationId], name: "audit_actor_member_org_fk" }),
+]);
 
 export const documentSequences = pgTable("document_sequences", {
   id: uuid("id").defaultRandom().primaryKey(),
