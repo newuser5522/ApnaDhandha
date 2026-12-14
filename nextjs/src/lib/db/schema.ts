@@ -79,6 +79,19 @@ export const sessions = pgTable("sessions", {
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 }, (t) => [index("sessions_user_expiry_idx").on(t.userId, t.expiresAt)]);
 
+export const authRateLimits = pgTable("auth_rate_limits", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  scope: varchar("scope", { length: 40 }).notNull(),
+  subjectHash: char("subject_hash", { length: 64 }).notNull(),
+  attempts: integer("attempts").notNull().default(0),
+  windowStartedAt: timestamp("window_started_at", { withTimezone: true }).notNull(),
+  blockedUntil: timestamp("blocked_until", { withTimezone: true }),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [
+  uniqueIndex("auth_rate_limit_scope_subject_uq").on(t.scope, t.subjectHash),
+  index("auth_rate_limit_blocked_idx").on(t.blockedUntil),
+]);
+
 export const registrationChallenges = pgTable("registration_challenges", {
   id: uuid("id").defaultRandom().primaryKey(),
   email: varchar("email", { length: 254 }).notNull(),
