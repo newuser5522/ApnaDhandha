@@ -67,3 +67,5 @@ function ModulesClient({ orgSlug: authorizedOrgSlug }: { orgSlug: string }) {
     <div className="rounded-xl border border-slate-200 bg-white p-4"><div className="flex items-center gap-2 text-sm font-semibold text-slate-800"><Check size={17} className="text-emerald-600"/>Organization-level settings</div><p className="mt-1 text-xs leading-5 text-slate-500">Module choices are stored in PostgreSQL and shared with workspace members. Disabling a module hides its navigation entry; it does not delete business records.</p></div>
   </div>;
 }
+
+export default ModulesClient;
