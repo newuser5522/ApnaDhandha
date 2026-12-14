@@ -3,7 +3,7 @@ import { db } from "@/lib/db";
 import { documentSequences, invoices, invoiceItems, organizations, parties, products, auditLogs } from "@/lib/db/schema";
 import { calculateGstInvoice, type InvoiceLineInput } from "@/lib/gst";
 import { isSameOriginMutation, jsonError, noStoreJson } from "@/lib/http";
-import { canWriteBusinessData, workspaceForRequest } from "@/lib/workspace-api";
+import { canWriteBusinessData, workspaceForModuleRequest, workspaceForRequest } from "@/lib/workspace-api";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -28,12 +28,12 @@ function financialYear(date: string): string {
 
 export async function GET(request: Request, { params }: RouteContext) {
   const { orgSlug } = await params;
-  const membership = await workspaceForRequest(orgSlug);
-  if (!membership) return jsonError("Workspace not found or access denied.", 404);
-
   const url = new URL(request.url);
   const kind = url.searchParams.get("type") || "sales_invoice";
   if (!["sales_invoice","quotation","sales_order","purchase_bill","purchase_order"].includes(kind)) return jsonError("Invalid document type.");
+  const moduleKey = kind.startsWith("purchase") ? "purchases" : "sales";
+  const membership = await workspaceForModuleRequest(orgSlug, moduleKey);
+  if (!membership) return jsonError("Workspace not found, access denied, or module disabled.", 404);
 
   const rows = await db.select({
     id: invoices.id,
@@ -70,6 +70,9 @@ export async function POST(request: Request, { params }: RouteContext) {
   const data = body as Record<string, unknown>;
   const type = typeof data.type === "string" ? data.type : "sales_invoice";
   if (!["sales_invoice","quotation","sales_order","purchase_bill","purchase_order"].includes(type)) return jsonError("Unsupported document type.");
+  const moduleKey = type.startsWith("purchase") ? "purchases" : "sales";
+  const enabledMembership = await workspaceForModuleRequest(orgSlug, moduleKey);
+  if (!enabledMembership) return jsonError("This business module is disabled for the workspace.", 404);
   const partyId = typeof data.partyId === "string" ? data.partyId : "";
   if (!partyId) return jsonError("Choose a customer or supplier.");
 
