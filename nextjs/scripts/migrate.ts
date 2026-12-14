@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
+import { createHash } from "node:crypto";
 import postgres from "postgres";
 
 const connectionString = process.env.DATABASE_URL;
@@ -10,6 +11,7 @@ if (!connectionString) {
 const migrationName = "0001_initial";
 const migrationPath = resolve(process.cwd(), "drizzle/0001_initial.sql");
 const migrationSql = await readFile(migrationPath, "utf8");
+const checksum = createHash("sha256").update(migrationSql).digest("hex");
 const client = postgres(connectionString, {
   max: 1,
   connect_timeout: 15,
@@ -36,6 +38,9 @@ try {
     `;
 
     if (existing) {
+      if (String(existing.checksum).trim() !== checksum) {
+        throw new Error(`Applied migration ${migrationName} does not match the version-controlled SQL. Do not edit an applied migration; create a new migration instead.`);
+      }
       console.log(`Migration ${migrationName} is already applied.`);
       return;
     }
@@ -44,8 +49,6 @@ try {
     // Migration files contain trusted, version-controlled SQL. Execute the whole
     // file in the surrounding transaction so partial schema creation is rolled back.
     await tx.unsafe(migrationSql, [], { simple: true });
-    const { createHash } = await import("node:crypto");
-    const checksum = createHash("sha256").update(migrationSql).digest("hex");
     await tx`
       INSERT INTO apna_schema_migrations (name, checksum)
       VALUES (${migrationName}, ${checksum})
