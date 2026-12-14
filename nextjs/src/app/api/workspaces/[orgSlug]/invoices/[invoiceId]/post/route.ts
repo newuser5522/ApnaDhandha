@@ -145,7 +145,7 @@ export async function POST(request: Request, { params }: RouteContext) {
             unitCost: averageCost.toFixed(4),
           });
         }
-      } else {
+      }
         addLine("1100", Number(invoice.grandTotal), 0, "Trade receivables");
         addLine("4000", 0, Number(invoice.taxableTotal), "Sales revenue");
         addLine("2110", 0, Number(invoice.cgstTotal), "Output CGST");
