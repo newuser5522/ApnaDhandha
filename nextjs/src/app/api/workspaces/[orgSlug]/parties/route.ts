@@ -3,7 +3,7 @@ import { db } from "@/lib/db";
 import { parties } from "@/lib/db/schema";
 import { isSameOriginMutation, jsonError, noStoreJson } from "@/lib/http";
 import { isValidEmail, isValidIndianGstin } from "@/lib/security";
-import { canWriteBusinessData, workspaceForRequest, writeAudit } from "@/lib/workspace-api";
+import { canWriteBusinessData, workspaceForModuleRequest, writeAudit } from "@/lib/workspace-api";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -12,7 +12,7 @@ type RouteContext = { params: Promise<{ orgSlug: string }> };
 
 export async function GET(request: Request, { params }: RouteContext) {
   const { orgSlug } = await params;
-  const membership = await workspaceForRequest(orgSlug);
+  const membership = await workspaceForModuleRequest(orgSlug, "customers");
   if (!membership) return jsonError("Workspace not found or access denied.", 404);
 
   const url = new URL(request.url);
@@ -49,7 +49,7 @@ export async function GET(request: Request, { params }: RouteContext) {
 export async function POST(request: Request, { params }: RouteContext) {
   if (!isSameOriginMutation(request)) return jsonError("Request origin rejected.", 403);
   const { orgSlug } = await params;
-  const membership = await workspaceForRequest(orgSlug);
+  const membership = await workspaceForModuleRequest(orgSlug, "customers");
   if (!membership) return jsonError("Workspace not found or access denied.", 404);
   if (!canWriteBusinessData(membership.role)) return jsonError("You do not have permission to add parties.", 403);
 
