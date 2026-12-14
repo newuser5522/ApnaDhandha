@@ -159,14 +159,17 @@ export async function POST(request: Request, { params }: RouteContext) {
             continue;
           }
           const product = productById.get(item.productId);
-          if (product?.trackInventory && warehouse) {
-            const lineValue = Number(item.quantity) * Number(item.unitPrice);
+          if (product?.trackInventory) {
+            if (!warehouse) throw new Error("MAIN_WAREHOUSE_MISSING");
+            const lineValue = Number(item.taxableValue);
             inventoryValue += lineValue;
+            const quantityValue = Number(item.quantity);
+            const averageUnitCost = quantityValue > 0 ? lineValue / quantityValue : 0;
             movements.push({
               productId: product.id,
               movementType: "purchase",
               quantity: item.quantity,
-              unitCost: Number(item.unitPrice).toFixed(4),
+              unitCost: averageUnitCost.toFixed(4),
             });
           } else {
             purchaseExpense += Number(item.taxableValue);
@@ -175,8 +178,8 @@ export async function POST(request: Request, { params }: RouteContext) {
 
         addLine("1200", inventoryValue, 0, "Inventory purchased");
         addLine("5100", purchaseExpense, 0, "Purchases and expenses");
-        addLine("1310", Number(invoice.cgstTotal) / 2, 0, "Input CGST");
-        addLine("1320", Number(invoice.sgstTotal) / 2, 0, "Input SGST");
+        addLine("1310", Number(invoice.cgstTotal), 0, "Input CGST");
+        addLine("1320", Number(invoice.sgstTotal), 0, "Input SGST");
         addLine("1330", Number(invoice.igstTotal), 0, "Input IGST");
         addLine("1340", Number(invoice.cessTotal), 0, "Input cess");
         addLine("2000", 0, Number(invoice.grandTotal), "Trade payables");
