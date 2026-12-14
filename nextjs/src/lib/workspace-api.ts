@@ -1,0 +1,42 @@
+import { eq } from "drizzle-orm";
+import { getWorkspaceMembership, type WorkspaceMembership } from "@/lib/auth";
+import { db } from "@/lib/db";
+import { auditLogs } from "@/lib/db/schema";
+
+export async function workspaceForRequest(orgSlug: string): Promise<WorkspaceMembership | null> {
+  return getWorkspaceMembership(orgSlug);
+}
+
+export async function writeAudit(
+  organizationId: string,
+  actorUserId: string,
+  action: string,
+  entityType: string,
+  entityId?: string,
+  metadata: Record<string, unknown> = {},
+) {
+  await db.insert(auditLogs).values({
+    organizationId,
+    actorUserId,
+    action,
+    entityType,
+    entityId,
+    metadata,
+  });
+}
+
+export function canWriteBusinessData(role: WorkspaceMembership["role"]): boolean {
+  return role !== "viewer";
+}
+
+export function canManageWorkspace(role: WorkspaceMembership["role"]): boolean {
+  return role === "owner" || role === "admin";
+}
+
+export function parsePositiveAmount(value: unknown, allowZero = true): number | null {
+  if (typeof value !== "number" && typeof value !== "string") return null;
+  if (typeof value === "string" && value.trim() === "") return null;
+  const amount = Number(value);
+  if (!Number.isFinite(amount) || amount < 0 || (!allowZero && amount === 0)) return null;
+  return amount;
+}
