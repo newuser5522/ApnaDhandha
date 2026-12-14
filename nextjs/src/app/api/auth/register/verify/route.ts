@@ -1,0 +1,140 @@
+import { randomBytes } from "node:crypto";
+import { and, eq, gt } from "drizzle-orm";
+import { db } from "@/lib/db";
+import {
+  accounts,
+  auditLogs,
+  branches,
+  invitations,
+  memberships,
+  moduleCatalog,
+  organizationModules,
+  organizations,
+  registrationChallenges,
+  users,
+} from "@/lib/db/schema";
+import { createSession } from "@/lib/auth";
+import { isSameOriginMutation, jsonError, noStoreJson } from "@/lib/http";
+import { hashEmailCode, isValidEmail, normalizeEmail, safeEqualHex, slugify } from "@/lib/security";
+import { moduleCatalog as moduleDefinitions } from "@/lib/modules/catalog";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+const defaultAccounts = [
+  ["1000", "Cash", "asset"], ["1010", "Bank", "asset"],
+  ["1100", "Accounts receivable", "asset"], ["1200", "Inventory", "asset"],
+  ["2000", "Accounts payable", "liability"], ["2100", "GST payable", "liability"],
+  ["3000", "Owner capital", "equity"], ["4000", "Sales revenue", "income"],
+  ["4100", "Other income", "income"], ["5000", "Cost of goods sold", "expense"],
+  ["6000", "Operating expenses", "expense"],
+] as const;
+
+export async function POST(request: Request) {
+  if (!isSameOriginMutation(request)) return jsonError("Request origin rejected.", 403);
+
+  let body: unknown;
+  try { body = await request.json(); } catch { return jsonError("Invalid request body."); }
+  if (!body || typeof body !== "object") return jsonError("Invalid request body.");
+  const input = body as Record<string, unknown>;
+  if (!isValidEmail(input.email) || typeof input.code !== "string" || !/^\d{6}$/.test(input.code)) {
+    return jsonError("Enter the email address and the six-digit verification code.");
+  }
+
+  const email = normalizeEmail(input.email);
+  const [challenge] = await db.select().from(registrationChallenges)
+    .where(eq(registrationChallenges.email, email)).limit(1);
+
+  if (!challenge || challenge.expiresAt <= new Date() || challenge.attempts >= 5) {
+    if (challenge) await db.delete(registrationChallenges).where(eq(registrationChallenges.id, challenge.id));
+    return jsonError("The verification code has expired. Request a new one.", 410);
+  }
+
+  const actualHash = hashEmailCode(email, input.code);
+  if (!safeEqualHex(actualHash, challenge.codeHash)) {
+    await db.update(registrationChallenges)
+      .set({ attempts: challenge.attempts + 1 })
+      .where(eq(registrationChallenges.id, challenge.id));
+    return jsonError("The verification code is incorrect.", 400);
+  }
+
+  const [existing] = await db.select({ id: users.id }).from(users).where(eq(users.email, email)).limit(1);
+  if (existing) {
+    await db.delete(registrationChallenges).where(eq(registrationChallenges.id, challenge.id));
+    return jsonError("An account with this email already exists. Sign in instead.", 409);
+  }
+
+  const orgBase = slugify(challenge.organizationName) || "business";
+  const orgSlug = `${orgBase}-${randomBytes(3).toString("hex")}`;
+
+  const created = await db.transaction(async (tx) => {
+    const [organization] = await tx.insert(organizations).values({
+      name: challenge.organizationName,
+      slug: orgSlug,
+    }).returning({ id: organizations.id, name: organizations.name, slug: organizations.slug });
+
+    const [user] = await tx.insert(users).values({
+      name: challenge.name,
+      email,
+      passwordHash: challenge.passwordHash,
+      emailVerifiedAt: new Date(),
+    }).returning({ id: users.id, name: users.name, email: users.email });
+
+    await tx.insert(memberships).values({
+      organizationId: organization.id,
+      userId: user.id,
+      role: "owner",
+      status: "active",
+    });
+
+    await tx.insert(branches).values({
+      organizationId: organization.id,
+      name: "Head office",
+      code: "HQ",
+    });
+
+    await tx.insert(moduleCatalog).values(moduleDefinitions.map((module) => ({
+      key: module.key,
+      name: module.name,
+      description: module.description,
+      isCore: module.group === "Core",
+      dependencies: module.dependencies,
+    }))).onConflictDoNothing();
+
+    await tx.insert(organizationModules).values(moduleDefinitions.map((module) => ({
+      organizationId: organization.id,
+      moduleKey: module.key,
+      enabled: module.defaultEnabled,
+      enabledAt: module.defaultEnabled ? new Date() : null,
+    })));
+
+    await tx.insert(accounts).values(defaultAccounts.map(([code, name, type]) => ({
+      organizationId: organization.id,
+      code,
+      name,
+      type,
+      isSystem: true,
+    })));
+
+    await tx.insert(auditLogs).values({
+      organizationId: organization.id,
+      actorUserId: user.id,
+      action: "organization.created",
+      entityType: "organization",
+      entityId: organization.id,
+      metadata: { source: "self_service_registration" },
+    });
+
+    await tx.delete(registrationChallenges)
+      .where(eq(registrationChallenges.id, challenge.id));
+
+    return { organization, user };
+  });
+
+  await createSession(created.user.id);
+  return noStoreJson({
+    user: created.user,
+    organization: created.organization,
+    redirectTo: `/workspace/${created.organization.slug}/dashboard`,
+  }, 201);
+}
