@@ -3,6 +3,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { Boxes, Check, LockKeyhole, Search, Sparkles, ToggleLeft, ToggleRight, LoaderCircle } from "lucide-react";
 
+type ModuleItem = { key: string; name: string; description: string; group: "Core" | "Business" | "Growth"; isCore: boolean; enabled: boolean; dependencies: string[] };
+
 function ModulesClient({ orgSlug: authorizedOrgSlug }: { orgSlug: string }) {
   const [orgSlug] = useState(authorizedOrgSlug);
   const [modules, setModules] = useState<ModuleItem[]>([]);
