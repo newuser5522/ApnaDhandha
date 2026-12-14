@@ -22,10 +22,17 @@ export async function POST(request: Request) {
   const organizationName = typeof input.organizationName === "string" ? input.organizationName.trim() : "";
   const emailRaw = input.email;
   const password = input.password;
+  const organizationStateCode = typeof input.organizationStateCode === "string" ? input.organizationStateCode.trim() : "";
+  const organizationGstin = typeof input.organizationGstin === "string" && input.organizationGstin.trim()
+    ? input.organizationGstin.trim().toUpperCase() : null;
 
   if (!name || name.length > 160) return jsonError("Enter your name (up to 160 characters).");
   if (!organizationName || organizationName.length > 180) return jsonError("Enter your business name (up to 180 characters).");
   if (!isValidEmail(emailRaw)) return jsonError("Enter a valid email address.");
+  if (!/^\\d{2}$/.test(organizationStateCode)) return jsonError("Choose your business registration state.");
+  if (organizationGstin && (!/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(organizationGstin) || organizationGstin.slice(0, 2) !== organizationStateCode)) {
+    return jsonError("Enter a valid GSTIN matching your selected state, or leave it blank.");
+  }
   if (typeof password !== "string" || password.length < 12 || password.length > 128) {
     return jsonError("Use a password between 12 and 128 characters.");
   }
@@ -51,6 +58,8 @@ export async function POST(request: Request) {
     email,
     name,
     organizationName,
+    organizationStateCode,
+    organizationGstin,
     passwordHash,
     codeHash,
     expiresAt: new Date(Date.now() + 10 * 60_000),
