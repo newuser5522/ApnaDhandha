@@ -1,5 +1,5 @@
 import { randomBytes, randomUUID } from "node:crypto";
-import { and, eq, inArray, lte, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import {
   accounts,
@@ -130,7 +130,7 @@ export async function POST(request: Request, { params }: RouteContext) {
             eq(stockMovements.organizationId, membership.organizationId),
             eq(stockMovements.productId, productId),
             eq(stockMovements.warehouseId, warehouse.id),
-            lte(stockMovements.occurredAt, new Date(invoice.issueDate + "T23:59:59.999Z")),
+            sql`(${stockMovements.occurredAt} AT TIME ZONE 'Asia/Kolkata')::date <= ${invoice.issueDate}::date`,
           ));
 
           const available = Number(balance.quantity);
@@ -146,7 +146,6 @@ export async function POST(request: Request, { params }: RouteContext) {
             unitCost: averageCost.toFixed(4),
           });
         }
-      }
         addLine("1100", Number(invoice.grandTotal), 0, "Trade receivables");
         addLine("4000", 0, Number(invoice.taxableTotal), "Sales revenue");
         addLine("2110", 0, Number(invoice.cgstTotal), "Output CGST");
