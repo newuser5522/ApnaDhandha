@@ -1,5 +1,5 @@
 import { randomBytes, randomUUID } from "node:crypto";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, lte, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import {
   accounts,
@@ -65,7 +65,7 @@ export async function POST(request: Request, { params }: RouteContext) {
       }).from(products).where(and(
         eq(products.organizationId, membership.organizationId),
         inArray(products.id, itemProductIds),
-      )).for("update") : [];
+      )).orderBy(products.id).for("update") : [];
       const productById = new Map(catalog.map(item => [item.id, item]));
       if (catalog.length !== itemProductIds.length) throw new Error("PRODUCT_NOT_FOUND");
 
@@ -130,6 +130,7 @@ export async function POST(request: Request, { params }: RouteContext) {
             eq(stockMovements.organizationId, membership.organizationId),
             eq(stockMovements.productId, productId),
             eq(stockMovements.warehouseId, warehouse.id),
+            lte(stockMovements.occurredAt, new Date(invoice.issueDate + "T23:59:59.999Z")),
           ));
 
           const available = Number(balance.quantity);
