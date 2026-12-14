@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { notFound } from "next/navigation";
+import { canManageWorkspace, workspaceForRequest } from "@/lib/workspace-api";
 import { Boxes, Check, LockKeyhole, Search, Sparkles, ToggleLeft, ToggleRight, LoaderCircle } from "lucide-react";
 
 type ModuleItem = {
@@ -8,8 +10,15 @@ type ModuleItem = {
   dependencies: string[]; isCore: boolean; enabled: boolean;
 };
 
-export default function ModulesPage({ params }: { params: Promise<{ orgSlug: string }> }) {
-  const [orgSlug, setOrgSlug] = useState("");
+export default async function ModulesPage({ params }: { params: Promise<{ orgSlug: string }> }) {
+  const { orgSlug: authorizedOrgSlug } = await params;
+  const membership = await workspaceForRequest(authorizedOrgSlug);
+  if (!membership || !canManageWorkspace(membership.role)) notFound();
+  return <ModulesClient orgSlug={authorizedOrgSlug}/>;
+}
+
+function ModulesClient({ orgSlug: authorizedOrgSlug }: { orgSlug: string }) {
+  const [orgSlug] = useState(authorizedOrgSlug);
   const [modules, setModules] = useState<ModuleItem[]>([]);
   const [query, setQuery] = useState("");
   const [notice, setNotice] = useState("");
@@ -17,7 +26,6 @@ export default function ModulesPage({ params }: { params: Promise<{ orgSlug: str
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState("");
 
-  useEffect(() => { params.then(p => setOrgSlug(p.orgSlug)); }, [params]);
   useEffect(() => {
     if (!orgSlug) return;
     let active = true;
