@@ -2,7 +2,7 @@ import { and, eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { products } from "@/lib/db/schema";
 import { isSameOriginMutation, jsonError, noStoreJson } from "@/lib/http";
-import { canWriteBusinessData, workspaceForRequest, writeAudit } from "@/lib/workspace-api";
+import { canWriteBusinessData, workspaceForModuleRequest, writeAudit } from "@/lib/workspace-api";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -11,7 +11,7 @@ type RouteContext = { params: Promise<{ orgSlug: string; productId: string }> };
 export async function PATCH(request: Request, { params }: RouteContext) {
   if (!isSameOriginMutation(request)) return jsonError("Request origin rejected.", 403);
   const { orgSlug, productId } = await params;
-  const membership = await workspaceForRequest(orgSlug);
+  const membership = await workspaceForModuleRequest(orgSlug, "products");
   if (!membership) return jsonError("Workspace not found or access denied.", 404);
   if (!canWriteBusinessData(membership.role)) return jsonError("You do not have permission to edit products.", 403);
 
@@ -71,7 +71,7 @@ export async function PATCH(request: Request, { params }: RouteContext) {
 export async function DELETE(request: Request, { params }: RouteContext) {
   if (!isSameOriginMutation(request)) return jsonError("Request origin rejected.", 403);
   const { orgSlug, productId } = await params;
-  const membership = await workspaceForRequest(orgSlug);
+  const membership = await workspaceForModuleRequest(orgSlug, "products");
   if (!membership) return jsonError("Workspace not found or access denied.", 404);
   if (membership.role !== "owner" && membership.role !== "admin" && membership.role !== "manager") return jsonError("You do not have permission to archive products.", 403);
 
