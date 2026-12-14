@@ -25,12 +25,15 @@ export const dynamic = "force-dynamic";
 const defaultAccounts = [
   ["1000", "Cash", "asset"], ["1010", "Bank", "asset"],
   ["1100", "Accounts receivable", "asset"], ["1200", "Inventory", "asset"],
+  ["1300", "GST input control", "asset"], ["1310", "Input CGST", "asset"],
+  ["1320", "Input SGST", "asset"], ["1330", "Input IGST", "asset"],
+  ["1340", "Input cess", "asset"],
   ["2000", "Accounts payable", "liability"], ["2100", "GST payable control", "liability"],
   ["2110", "CGST payable", "liability"], ["2120", "SGST payable", "liability"],
   ["2130", "IGST payable", "liability"], ["2140", "Cess payable", "liability"],
   ["3000", "Owner capital", "equity"], ["4000", "Sales revenue", "income"],
   ["4100", "Other income", "income"], ["5000", "Cost of goods sold", "expense"],
-  ["6000", "Operating expenses", "expense"],
+  ["5100", "Purchases and expenses", "expense"], ["6000", "Operating expenses", "expense"],
 ] as const;
 
 export async function POST(request: Request) {
