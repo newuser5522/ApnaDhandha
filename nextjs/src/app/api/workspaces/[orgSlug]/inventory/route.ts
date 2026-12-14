@@ -116,7 +116,7 @@ export async function POST(request:Request,{params}:RouteContext) {
       });
       await tx.insert(journalLines).values([
         {organizationId:member.organizationId,journalEntryId:entryId,accountId:accountMap.get(debitCode)!,debit,credit:"0.00",description:movementType==="adjustment_out"?"Stock adjustment expense":"Inventory value"},
-        {organizationId:member.organizationId,journalEntryId:entryId,accountId:accountMap.get(creditCode)!,debit:"0.00",credit,description:movementType==="opening"?"Opening stock offset":movementType==="adjustment_in"?"Stock adjustment gain":"Inventory issued"},
+        {organizationId:member.organizationId,journalEntryId:entryId,accountId:accountMap.get(creditCode)!,debit:"0.00",credit:debit,description:movementType==="opening"?"Opening stock offset":movementType==="adjustment_in"?"Stock adjustment gain":"Inventory issued"},
       ]);
       const [movement]=await tx.insert(stockMovements).values({
         organizationId:member.organizationId,productId,warehouseId,
