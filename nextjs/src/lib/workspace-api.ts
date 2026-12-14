@@ -1,10 +1,26 @@
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { getWorkspaceMembership, type WorkspaceMembership } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { auditLogs } from "@/lib/db/schema";
+import { auditLogs, organizationModules } from "@/lib/db/schema";
 
 export async function workspaceForRequest(orgSlug: string): Promise<WorkspaceMembership | null> {
   return getWorkspaceMembership(orgSlug);
+}
+
+export async function workspaceForModuleRequest(
+  orgSlug: string,
+  moduleKey: string,
+): Promise<WorkspaceMembership | null> {
+  const membership = await getWorkspaceMembership(orgSlug);
+  if (!membership) return null;
+  const [module] = await db.select({ enabled: organizationModules.enabled })
+    .from(organizationModules)
+    .where(and(
+      eq(organizationModules.organizationId, membership.organizationId),
+      eq(organizationModules.moduleKey, moduleKey),
+    ))
+    .limit(1);
+  return module?.enabled ? membership : null;
 }
 
 export async function writeAudit(
