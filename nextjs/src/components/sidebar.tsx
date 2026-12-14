@@ -17,7 +17,7 @@ const links = [
   ["reports","Reports & analytics",ChartNoAxesCombined],
 ] as const;
 
-export function Sidebar({ orgSlug, organizationName }: { orgSlug: string; organizationName: string }) {
+export function Sidebar({ orgSlug, organizationName, enabledModules, canManage }: { orgSlug: string; organizationName: string; enabledModules: string[]; canManage: boolean }) {
   const path = usePathname();
   const router = useRouter();
   const base = "/workspace/" + orgSlug;
@@ -36,14 +36,14 @@ export function Sidebar({ orgSlug, organizationName }: { orgSlug: string; organi
       </div>
       <div className="px-4 py-4"><p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Current business</p><p className="mt-1 truncate text-sm font-semibold text-slate-800">{organizationName}</p></div>
       <nav className="flex gap-1 overflow-x-auto px-3 pb-3 md:flex-1 md:flex-col md:overflow-y-auto">
-        {links.map(([key,label,Icon]) => {
+        {links.filter(([key]) => enabledModules.includes(key)).map(([key,label,Icon]) => {
           const href = key === "dashboard" ? base + "/dashboard" : base + "/" + key;
           const active = path === href || path.startsWith(href + "/");
           return <Link key={key} href={href} className={`flex shrink-0 items-center gap-3 rounded-lg px-3 py-2.5 text-sm ${active ? "bg-indigo-50 font-semibold text-indigo-700" : "text-slate-600 hover:bg-slate-50"}`}><Icon size={17}/>{label}</Link>;
         })}
       </nav>
       <div className="hidden border-t border-slate-100 p-3 md:block">
-        <Link href={base + "/settings/modules"} className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-slate-600 hover:bg-slate-50"><Settings size={17}/>Settings & modules</Link>
+        {canManage && <Link href={base + "/settings/modules"} className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-slate-600 hover:bg-slate-50"><Settings size={17}/>Settings & modules</Link>}
         <button onClick={logout} className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm text-slate-600 hover:bg-slate-50"><LogOut size={17}/>Sign out</button>
       </div>
       <button onClick={logout} className="flex items-center gap-3 border-t border-slate-100 px-6 py-3 text-left text-sm text-slate-500 md:hidden"><LogOut size={17}/>Sign out</button>
