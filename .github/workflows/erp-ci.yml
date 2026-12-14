@@ -1,0 +1,38 @@
+name: ApnaDhandha ERP CI
+
+on:
+  push:
+    branches: [erp-production]
+  pull_request:
+    branches: [erp-production]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: erp-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: nextjs
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: nextjs/package.json
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Type check
+        run: npm run typecheck
+      - name: Run unit tests
+        run: npm test
+      - name: Build production bundle
+        run: npm run build
