@@ -3,7 +3,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { db } from "@/lib/db";
 import { accounts, auditLogs, journalEntries, journalLines, products, stockMovements, warehouses } from "@/lib/db/schema";
 import { isSameOriginMutation, jsonError, noStoreJson } from "@/lib/http";
-import { canWriteBusinessData, workspaceForRequest } from "@/lib/workspace-api";
+import { canWriteBusinessData, workspaceForModuleRequest } from "@/lib/workspace-api";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -18,7 +18,7 @@ const fy = (date:string) => {
 
 export async function GET(_request:Request,{params}:RouteContext) {
   const {orgSlug}=await params;
-  const member=await workspaceForRequest(orgSlug);
+  const member=await workspaceForModuleRequest(orgSlug, "inventory");
   if(!member)return jsonError("Workspace not found or access denied.",404);
 
   const warehouseRows=await db.select({id:warehouses.id,name:warehouses.name,code:warehouses.code})
@@ -56,7 +56,7 @@ export async function GET(_request:Request,{params}:RouteContext) {
 export async function POST(request:Request,{params}:RouteContext) {
   if(!isSameOriginMutation(request))return jsonError("Request origin rejected.",403);
   const {orgSlug}=await params;
-  const member=await workspaceForRequest(orgSlug);
+  const member=await workspaceForModuleRequest(orgSlug, "inventory");
   if(!member)return jsonError("Workspace not found or access denied.",404);
   if(!canWriteBusinessData(member.role))return jsonError("You do not have permission to adjust stock.",403);
 
