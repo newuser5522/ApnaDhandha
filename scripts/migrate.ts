@@ -9,10 +9,7 @@ async function main() {
     throw new Error("DATABASE_URL is required. Set it before running npm run db:migrate.");
   }
 
-  const migrationName = "0001_initial";
-  const migrationPath = resolve(process.cwd(), "drizzle/0001_initial.sql");
-  const migrationSql = await readFile(migrationPath, "utf8");
-  const checksum = createHash("sha256").update(migrationSql).digest("hex");
+  const migrations = ["0001_initial", "0002_allow_unverified_registration"] as const;
   const client = postgres(connectionString, {
     max: 1,
     connect_timeout: 15,
@@ -29,32 +26,38 @@ async function main() {
       )
     `);
 
-    await client.begin(async (tx) => {
-      await tx`SELECT pg_advisory_xact_lock(hashtext('apnadhandha:schema-migrations'))`;
-      const [existing] = await tx`
-        SELECT name, checksum
-        FROM apna_schema_migrations
-        WHERE name = ${migrationName}
-        LIMIT 1
-      `;
+    for (const migrationName of migrations) {
+      const migrationPath = resolve(process.cwd(), "drizzle", `${migrationName}.sql`);
+      const migrationSql = await readFile(migrationPath, "utf8");
+      const checksum = createHash("sha256").update(migrationSql).digest("hex");
 
-      if (existing) {
-        if (String(existing.checksum).trim() !== checksum) {
-          throw new Error(`Applied migration ${migrationName} does not match the version-controlled SQL. Do not edit an applied migration; create a new migration instead.`);
+      await client.begin(async (tx) => {
+        await tx`SELECT pg_advisory_xact_lock(hashtext('apnadhandha:schema-migrations'))`;
+        const [existing] = await tx`
+          SELECT name, checksum
+          FROM apna_schema_migrations
+          WHERE name = ${migrationName}
+          LIMIT 1
+        `;
+
+        if (existing) {
+          if (String(existing.checksum).trim() !== checksum) {
+            throw new Error(`Applied migration ${migrationName} does not match the version-controlled SQL. Do not edit an applied migration; create a new migration instead.`);
+          }
+          console.log(`Migration ${migrationName} is already applied.`);
+          return;
         }
-        console.log(`Migration ${migrationName} is already applied.`);
-        return;
-      }
 
-      console.log(`Applying ${migrationName}...`);
-      // Migration files contain trusted, version-controlled SQL. Execute the whole
-      // file in the surrounding transaction so partial schema creation is rolled back.
-      await tx.unsafe(migrationSql);
-      await tx`
-        INSERT INTO apna_schema_migrations (name, checksum)
-        VALUES (${migrationName}, ${checksum})
-      `;
-    });
+        console.log(`Applying ${migrationName}...`);
+        // Migration files contain trusted, version-controlled SQL. Execute the whole
+        // file in the surrounding transaction so partial schema changes are rolled back.
+        await tx.unsafe(migrationSql);
+        await tx`
+          INSERT INTO apna_schema_migrations (name, checksum)
+          VALUES (${migrationName}, ${checksum})
+        `;
+      });
+    }
 
     console.log("Database migration check completed.");
   } finally {

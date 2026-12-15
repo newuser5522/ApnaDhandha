@@ -25,6 +25,7 @@ Configure these values in `.env.local`:
 - `DATABASE_URL`: PostgreSQL connection string.
 - `AUTH_SECRET`: at least 32 random characters. Generate with `openssl rand -base64 48`.
 - `RESEND_API_KEY` and `EMAIL_FROM`: Resend API key and sender from a verified domain. Registration requires email verification and fails closed if email is not configured.
+- `DISABLE_EMAIL_VERIFICATION=true`: optional emergency setting for Vercel Production only. It lets anyone create an account without proving control of the email address. Remove this variable after configuring email verification; do not enable it for Preview or local development.
 - `NEXT_PUBLIC_APP_URL`: canonical application origin.
 
 Apply the versioned schema migration and start the app:
@@ -82,3 +83,5 @@ The Vercel project root directory must be the repository root. Configure these e
 - `NEXT_PUBLIC_APP_URL`
 
 Apply versioned migrations to the intended database before enabling registration. Keep preview deployments protected. Do not run schema-push commands against production.
+
+When `DISABLE_EMAIL_VERIFICATION=true` is enabled in the Vercel Production environment, new signups are immediately active and their email remains unverified. Disable the bypass by removing the variable (or setting it to `false`) and redeploying.

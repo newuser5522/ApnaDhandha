@@ -7,7 +7,13 @@ import { ArrowRight, Building2, CheckCircle2, Eye, EyeOff, LoaderCircle, LockKey
 
 type Mode = "login" | "register";
 
-export function AuthPanel({ initialMode }: { initialMode: Mode }) {
+export function AuthPanel({
+  initialMode,
+  emailVerificationDisabled = false,
+}: {
+  initialMode: Mode;
+  emailVerificationDisabled?: boolean;
+}) {
   const router = useRouter();
   const [mode, setMode] = useState<Mode>(initialMode);
   const [step, setStep] = useState<"details" | "verify">("details");
@@ -71,6 +77,11 @@ export function AuthPanel({ initialMode }: { initialMode: Mode }) {
       if (!response.ok) throw new Error(result.error || "Something went wrong. Please try again.");
 
       if (mode === "register" && step === "details") {
+        if (result.verificationRequired === false) {
+          router.replace(result.redirectTo || "/");
+          router.refresh();
+          return;
+        }
         setStep("verify");
         setNotice("We sent a six-digit verification code to your email. Check your inbox and spam folder.");
         return;
@@ -133,6 +144,7 @@ export function AuthPanel({ initialMode }: { initialMode: Mode }) {
           </div>
 
           <form onSubmit={submit} className="space-y-4">
+            {isRegister && emailVerificationDisabled && <p role="status" className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-sm leading-5 text-amber-900">Email verification is temporarily disabled. New accounts are active immediately; use an email address you control.</p>}
             {isRegister && !verifying && <>
               <Field label="Your name" value={form.name} onChange={v => setForm({...form,name:v})} placeholder="Full name" autoComplete="name"/>
               <Field label="Business name" value={form.organizationName} onChange={v => setForm({...form,organizationName:v})} placeholder="e.g. Shree Traders" icon={<Building2 size={16}/>}/>

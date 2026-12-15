@@ -1,10 +1,12 @@
 import { randomInt } from "node:crypto";
 import { and, eq, gt } from "drizzle-orm";
 import { NextResponse } from "next/server";
+import { createSession } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { registrationChallenges, users } from "@/lib/db/schema";
 import { sendTransactionalEmail } from "@/lib/email";
 import { isSameOriginMutation, jsonError, noStoreJson } from "@/lib/http";
+import { createRegisteredWorkspace, isEmailVerificationDisabled } from "@/lib/registration";
 import { hashEmailCode, hashPassword, isValidEmail, isValidIndianStateCode, normalizeEmail } from "@/lib/security";
 
 export const runtime = "nodejs";
@@ -40,6 +42,30 @@ export async function POST(request: Request) {
   const email = normalizeEmail(emailRaw);
   const [existingUser] = await db.select({ id: users.id }).from(users).where(eq(users.email, email)).limit(1);
   if (existingUser) return jsonError("An account with this email already exists. Sign in instead.", 409);
+
+  if (isEmailVerificationDisabled()) {
+    const passwordHash = await hashPassword(password);
+    const registration = await db.transaction((tx) => createRegisteredWorkspace(tx, {
+      name,
+      email,
+      organizationName,
+      organizationStateCode,
+      organizationGstin,
+      passwordHash,
+    }, null));
+
+    if (registration.status === "existing") {
+      return jsonError("An account with this email already exists. Sign in instead.", 409);
+    }
+
+    await createSession(registration.user.id);
+    return noStoreJson({
+      user: registration.user,
+      organization: registration.organization,
+      verificationRequired: false,
+      redirectTo: `/workspace/${registration.organization.slug}/dashboard`,
+    }, 201);
+  }
 
   const [recentChallenge] = await db.select({ createdAt: registrationChallenges.createdAt })
     .from(registrationChallenges)
@@ -79,5 +105,5 @@ export async function POST(request: Request) {
     return jsonError("Email verification is temporarily unavailable. Please try again later.", 503);
   }
 
-  return noStoreJson({ sent: true, expiresInSeconds: 600 }, 202);
+  return noStoreJson({ sent: true, verificationRequired: true, expiresInSeconds: 600 }, 202);
 }

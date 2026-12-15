@@ -66,7 +66,7 @@ export const users = pgTable("users", {
   email: varchar("email", { length: 254 }).notNull().unique(),
   passwordHash: text("password_hash").notNull(),
   status: userStatus("status").notNull().default("active"),
-  emailVerifiedAt: timestamp("email_verified_at", { withTimezone: true }).notNull(),
+  emailVerifiedAt: timestamp("email_verified_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
 });
