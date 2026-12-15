@@ -1,56 +1,84 @@
-# Apna Dhandha
+# ApnaDhandha
 
-A React single-page business app built with Vite. The active app provides a dashboard, inventory, quotations, invoices, and a persisted team directory. Quote and invoice items can autofill from inventory by SKU, with manual entry for unmatched products and editable GST rates.
+ApnaDhandha is an India-first, multi-organization ERP application built with Next.js, TypeScript, PostgreSQL and Drizzle ORM.
 
-## Run Locally
+## Stack
+
+- Next.js App Router, React and TypeScript
+- PostgreSQL with Drizzle ORM
+- Server-side sessions with HTTP-only, secure cookies and hashed session tokens
+- Organization-scoped records, memberships and role checks
+- INR accounting foundation and India GST calculations
+- Vercel deployment target
+
+## Local setup
+
+Use Node.js 24 or later.
 
 ```bash
 npm install
-Copy-Item .env.example .env
+cp .env.example .env.local
+```
+
+Configure these values in `.env.local`:
+
+- `DATABASE_URL`: PostgreSQL connection string.
+- `AUTH_SECRET`: at least 32 random characters. Generate with `openssl rand -base64 48`.
+- `RESEND_API_KEY` and `EMAIL_FROM`: Resend API key and sender from a verified domain. Registration requires email verification and fails closed if email is not configured.
+- `NEXT_PUBLIC_APP_URL`: canonical application origin.
+
+Apply the versioned schema migration and start the app:
+
+```bash
+npm run db:migrate
 npm run dev
 ```
 
-Before starting, set independent random values for `SESSION_SECRET` and
-`BOOTSTRAP_ADMIN_TOKEN` in `.env`. Generate a value with:
+Open http://localhost:3000.
+
+## Quality checks
 
 ```bash
-node -e "console.log(require('node:crypto').randomBytes(48).toString('hex'))"
+npm run typecheck
+npm test
+npm run build
 ```
 
-Use `APP_ORIGIN=http://localhost:5000` locally. On Replit, configure the same
-variables as Secrets and set `APP_ORIGIN` to the deployed HTTPS origin. The
-first visit asks for the bootstrap token to create the initial Admin account.
+GitHub Actions runs these checks on pushes and pull requests targeting `main`.
 
-The server stores password hashes, invitations, sessions, and shared business
-collections in SQLite under `data/`. Keep that directory on persistent storage
-in production. Admin-created invitations and password-reset links are one-time
-links that must currently be shared manually; no email service is configured.
+## Implemented workflows
 
-Run `npm run build` and `npm start` for production. Node 24 or newer is required.
+- Email-verified account registration and sign-in.
+- Organization creation, owner membership, default head-office branch, main warehouse and chart of accounts.
+- Secure server-side sessions and database-backed login throttling.
+- Organization-scoped customers and suppliers with create, edit, search and archive.
+- Organization-scoped product and service catalogue with create, edit, search and archive.
+- Persisted organization module settings with dependency checks.
+- Live dashboard metrics from business documents; no fabricated profit figures.
+- GST calculation using paise-based arithmetic: intra-state CGST/SGST and inter-state IGST.
+- Sales invoice drafts, financial-year document numbering and posting.
+- Purchase bill posting API.
+- Stock opening balances and adjustments with journal entries.
+- Customer receipts and supplier payments allocated to posted invoices/bills.
+- Transactional journal and stock-ledger writes with balance checks.
+- Audit events for important business mutations.
 
-## Source Structure
+## Production limitations
 
-```text
-src/
-  App.jsx                  App shell, navigation, and shared business state
-  main.jsx                 React entry point
-  database.js              IndexedDB collection hook
-  index.css                Tailwind and global styles
-  components/
-    Dashboard.jsx          Business summary and alerts
-    Inventory.jsx          Inventory list, entry form, and export
-    LineItemsEditor.jsx    Shared SKU lookup and manual line-item entry
-    Quotation.jsx          Quote creation, export, and invoice conversion
-    Invoice.jsx            Invoice creation, payment status, and export
-    Team.jsx               Team directory, roles, and active status management
-  utils/
-    invoices.js            Shared invoice and line-item helpers
-server/
-  app.js                   Authenticated API and authorization checks
-  database.js              SQLite schema and shared company data
-  SQLiteSessionStore.js    Persistent HTTP session store
-  index.js                 Production server
-  dev.js                   API and Vite development servers
-```
+This is an active ERP implementation, not a certified accounting or statutory-compliance product. Do not use it as the sole books of account or submit statutory returns until it has been reviewed by an Indian chartered accountant and independently tested against applicable GST and accounting cases.
 
-`ApnaDhandha-AllPhases-Complete.jsx` remains as a compatibility re-export; the maintained implementation lives under `src/`.
+The current implementation does not yet include full purchase-bill UI, quotations/order fulfilment, GST e-invoice/IRN or e-way bill integrations, GSTR-1/3B filing, bank reconciliation, complete trial balance/P&L/balance-sheet reporting, multi-warehouse transfers, barcode/serial/batch tracking, returns/credit notes, payroll, HR, POS, manufacturing, CRM workflows, approvals, file attachments, automated backups/restore tests or a complete permission matrix.
+
+Posted accounting entries are intended to be immutable; reversal and correction workflows are still required before production accounting use. Validate tax rates, HSN/SAC, place of supply, invoice series, rounding rules and input-tax-credit treatment with an accountant for the applicable business and transaction type.
+
+## Vercel configuration
+
+The Vercel project root directory must be the repository root. Configure these environment variables separately for Preview and Production:
+
+- `DATABASE_URL`
+- `AUTH_SECRET`
+- `RESEND_API_KEY`
+- `EMAIL_FROM`
+- `NEXT_PUBLIC_APP_URL`
+
+Apply versioned migrations to the intended database before enabling registration. Keep preview deployments protected. Do not run schema-push commands against production.

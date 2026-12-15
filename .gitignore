@@ -1,5 +1,13 @@
-node_modules
+node_modules/
+.next/
+out/
+dist/
+coverage/
 .env
-.env.*
+.env.local
+.env.*.local
 !.env.example
-/data/
+*.log
+.DS_Store
+.vercel/
+*.tsbuildinfo

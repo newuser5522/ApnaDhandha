@@ -1,40 +1,35 @@
 {
-  "name": "workspace",
+  "name": "apnadhandha",
   "version": "1.0.0",
-  "description": "**All 3 Phases. One File. 451 Lines. Ready to Deploy.**",
   "private": true,
-  "main": "index.html",
   "scripts": {
-    "start": "node server/index.js",
-    "dev": "node server/dev.js",
-    "setup:auth": "node scripts/setup-auth.js",
-    "build": "vite build",
-    "preview": "vite preview",
-    "test": "node --test"
-  },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
-  "type": "module",
-  "engines": {
-    "node": ">=24"
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "tsx scripts/migrate.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test",
+    "db:studio": "drizzle-kit studio"
   },
   "dependencies": {
-    "@tailwindcss/vite": "^4.3.3",
-    "@vitejs/plugin-react": "^6.1.1",
-    "bcryptjs": "^3.0.3",
-    "dotenv": "^18.0.4",
-    "express": "^5.2.1",
-    "express-rate-limit": "^8.7.0",
-    "express-session": "^1.19.0",
-    "helmet": "^8.3.0",
-    "html2canvas": "^1.4.1",
-    "jspdf": "^4.2.1",
-    "lucide-react": "^1.47.0",
-    "react": "^19.3.0",
-    "react-dom": "^19.3.0",
-    "tailwindcss": "^4.3.3",
-    "vite": "^8.3.0",
-    "xlsx": "^0.18.5"
+    "drizzle-orm": "^0.45.4",
+    "lucide-react": "^0.468.0",
+    "next": "^16.5.1",
+    "postgres": "^3.4.7",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.1.17",
+    "@types/node": "^22.19.1",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "drizzle-kit": "^0.31.11",
+    "eslint": "^9.39.1",
+    "eslint-config-next": "^16.5.1",
+    "tailwindcss": "^4.1.17",
+    "typescript": "^5.9.3",
+    "tsx": "^4.23.0"
   }
 }
