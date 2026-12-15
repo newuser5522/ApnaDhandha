@@ -48,6 +48,7 @@ export async function POST(request: Request) {
   }
 
   const email = normalizeEmail(input.email);
+  const verificationCode = input.code as string; // validated as a six-digit string above
   const verification = await db.transaction(async (tx) => {
     // Serialize verification attempts and code consumption for this email.
     const [challenge] = await tx.select().from(registrationChallenges)
@@ -60,7 +61,7 @@ export async function POST(request: Request) {
       return { status: "expired" as const };
     }
 
-    const actualHash = hashEmailCode(email, input.code);
+    const actualHash = hashEmailCode(email, verificationCode);
     if (!safeEqualHex(actualHash, challenge.codeHash)) {
       const attempts = challenge.attempts + 1;
       if (attempts >= 5) {
