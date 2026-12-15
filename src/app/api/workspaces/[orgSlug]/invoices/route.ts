@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { documentSequences, invoices, invoiceItems, organizations, parties, products, auditLogs } from "@/lib/db/schema";
+import { documentSequences, invoices, invoiceItems, organizations, parties, products, auditLogs, quotationConversions } from "@/lib/db/schema";
 import { calculateGstInvoice, type InvoiceLineInput } from "@/lib/gst";
 import { isSameOriginMutation, jsonError, noStoreJson } from "@/lib/http";
 import { canWriteBusinessData, workspaceForModuleRequest, workspaceForRequest } from "@/lib/workspace-api";
@@ -54,7 +54,29 @@ export async function GET(request: Request, { params }: RouteContext) {
     .where(and(eq(invoices.organizationId, membership.organizationId), eq(invoices.type, kind as typeof invoices.type.enumValues[number])))
     .orderBy(desc(invoices.createdAt)).limit(500);
 
-  return noStoreJson({ invoices: rows });
+  if (kind !== "quotation" || rows.length === 0) return noStoreJson({ invoices: rows });
+
+  const conversions = await db.select({
+    quotationId: quotationConversions.quotationId,
+    invoiceId: invoices.id,
+    invoiceNumber: invoices.documentNumber,
+  }).from(quotationConversions)
+    .innerJoin(invoices, and(
+      eq(quotationConversions.invoiceId, invoices.id),
+      eq(quotationConversions.organizationId, invoices.organizationId),
+    ))
+    .where(and(
+      eq(quotationConversions.organizationId, membership.organizationId),
+      inArray(quotationConversions.quotationId, rows.map(row => row.id)),
+    ));
+  const conversionByQuotation = new Map(conversions.map(conversion => [conversion.quotationId, conversion]));
+  return noStoreJson({
+    invoices: rows.map(row => ({
+      ...row,
+      convertedInvoiceId: conversionByQuotation.get(row.id)?.invoiceId ?? null,
+      convertedInvoiceNumber: conversionByQuotation.get(row.id)?.invoiceNumber ?? null,
+    })),
+  });
 }
 
 export async function POST(request: Request, { params }: RouteContext) {
@@ -218,8 +240,8 @@ export async function POST(request: Request, { params }: RouteContext) {
       await tx.insert(auditLogs).values({
         organizationId: membership.organizationId,
         actorUserId: membership.userId,
-        action: "invoice.draft_created",
-        entityType: "invoice",
+        action: type === "quotation" ? "quotation.draft_created" : "invoice.draft_created",
+        entityType: type === "quotation" ? "quotation" : "invoice",
         entityId: invoice.id,
         metadata: { documentNumber, type },
       });

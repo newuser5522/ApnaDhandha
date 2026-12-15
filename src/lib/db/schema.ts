@@ -290,6 +290,21 @@ export const invoiceItems = pgTable("invoice_items", {
   index("invoice_items_org_invoice_idx").on(t.organizationId, t.invoiceId),
 ]);
 
+export const quotationConversions = pgTable("quotation_conversions", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  organizationId: uuid("organization_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+  quotationId: uuid("quotation_id").notNull(),
+  invoiceId: uuid("invoice_id").notNull(),
+  convertedBy: uuid("converted_by").notNull(),
+  convertedAt: timestamp("converted_at", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [
+  uniqueIndex("quotation_conversion_org_quote_uq").on(t.organizationId, t.quotationId),
+  uniqueIndex("quotation_conversion_org_invoice_uq").on(t.organizationId, t.invoiceId),
+  foreignKey({ columns: [t.quotationId, t.organizationId], foreignColumns: [invoices.id, invoices.organizationId], name: "quotation_conversion_quote_org_fk" }),
+  foreignKey({ columns: [t.invoiceId, t.organizationId], foreignColumns: [invoices.id, invoices.organizationId], name: "quotation_conversion_invoice_org_fk" }),
+  foreignKey({ columns: [t.convertedBy, t.organizationId], foreignColumns: [memberships.userId, memberships.organizationId], name: "quotation_conversion_actor_member_org_fk" }),
+]);
+
 export const payments = pgTable("payments", {
   id: uuid("id").defaultRandom().primaryKey(),
   organizationId: uuid("organization_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),

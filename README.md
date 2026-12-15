@@ -57,6 +57,7 @@ GitHub Actions runs these checks on pushes and pull requests targeting `main`.
 - Persisted organization module settings with dependency checks.
 - Live dashboard metrics from business documents; no fabricated profit figures.
 - GST calculation using paise-based arithmetic: intra-state CGST/SGST and inter-state IGST.
+- Editable sales quotation drafts with conversion to invoice drafts.
 - Sales invoice drafts, financial-year document numbering and posting.
 - Purchase bill posting API.
 - Stock opening balances and adjustments with journal entries.
@@ -68,7 +69,7 @@ GitHub Actions runs these checks on pushes and pull requests targeting `main`.
 
 This is an active ERP implementation, not a certified accounting or statutory-compliance product. Do not use it as the sole books of account or submit statutory returns until it has been reviewed by an Indian chartered accountant and independently tested against applicable GST and accounting cases.
 
-The current implementation does not yet include full purchase-bill UI, quotations/order fulfilment, GST e-invoice/IRN or e-way bill integrations, GSTR-1/3B filing, bank reconciliation, complete trial balance/P&L/balance-sheet reporting, multi-warehouse transfers, barcode/serial/batch tracking, returns/credit notes, payroll, HR, POS, manufacturing, CRM workflows, approvals, file attachments, automated backups/restore tests or a complete permission matrix.
+The current implementation does not yet include full purchase-bill UI, sales-order fulfilment, GST e-invoice/IRN or e-way bill integrations, GSTR-1/3B filing, bank reconciliation, complete trial balance/P&L/balance-sheet reporting, multi-warehouse transfers, barcode/serial/batch tracking, returns/credit notes, payroll, HR, POS, manufacturing, CRM workflows, approvals, file attachments, automated backups/restore tests or a complete permission matrix.
 
 Posted accounting entries are intended to be immutable; reversal and correction workflows are still required before production accounting use. Validate tax rates, HSN/SAC, place of supply, invoice series, rounding rules and input-tax-credit treatment with an accountant for the applicable business and transaction type.
 

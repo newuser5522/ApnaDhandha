@@ -9,7 +9,11 @@ async function main() {
     throw new Error("DATABASE_URL is required. Set it before running npm run db:migrate.");
   }
 
-  const migrations = ["0001_initial", "0002_allow_unverified_registration"] as const;
+  const migrations = [
+    "0001_initial",
+    "0002_allow_unverified_registration",
+    "0003_quotation_conversions",
+  ] as const;
   const client = postgres(connectionString, {
     max: 1,
     connect_timeout: 15,
