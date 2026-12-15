@@ -16,6 +16,8 @@ export async function GET(_request: Request, { params }: { params: Promise<{ org
     timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit",
   }).format(new Date());
   const monthStart = today.slice(0, 7) + "-01";
+  const [year, month] = today.slice(0, 7).split("-").map(Number);
+  const nextMonthStart = new Date(Date.UTC(year, month, 1)).toISOString().slice(0, 10);
   const activeStatuses = ["posted", "partially_paid", "paid"] as const;
 
   const [partyCount] = await db.select({ value: count() }).from(parties)
@@ -30,6 +32,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ org
     eq(invoices.type, "sales_invoice"),
     inArray(invoices.status, [...activeStatuses]),
     gte(invoices.issueDate, monthStart),
+    lt(invoices.issueDate, nextMonthStart),
   ));
   const [receivables] = await db.select({
     total: sql<string>`coalesce(sum(greatest(${invoices.grandTotal}::numeric - ${invoices.amountPaid}::numeric, 0)), 0)`,

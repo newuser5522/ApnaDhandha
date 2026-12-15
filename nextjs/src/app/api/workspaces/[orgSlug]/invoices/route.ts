@@ -62,7 +62,6 @@ export async function POST(request: Request, { params }: RouteContext) {
   const { orgSlug } = await params;
   const membership = await workspaceForRequest(orgSlug);
   if (!membership) return jsonError("Workspace not found or access denied.", 404);
-  if (!canWriteBusinessData(membership.role)) return jsonError("You do not have permission to create documents.", 403);
 
   let body: unknown;
   try { body = await request.json(); } catch { return jsonError("Invalid request body."); }
@@ -71,6 +70,7 @@ export async function POST(request: Request, { params }: RouteContext) {
   const type = typeof data.type === "string" ? data.type : "sales_invoice";
   if (!["sales_invoice","quotation","sales_order","purchase_bill","purchase_order"].includes(type)) return jsonError("Unsupported document type.");
   const moduleKey = type.startsWith("purchase") ? "purchases" : "sales";
+  if (!canWriteBusinessData(membership.role, moduleKey)) return jsonError("You do not have permission to create this document type.", 403);
   const enabledMembership = await workspaceForModuleRequest(orgSlug, moduleKey);
   if (!enabledMembership) return jsonError("This business module is disabled for the workspace.", 404);
   const partyId = typeof data.partyId === "string" ? data.partyId : "";

@@ -41,8 +41,28 @@ export async function writeAudit(
   });
 }
 
-export function canWriteBusinessData(role: WorkspaceMembership["role"]): boolean {
-  return role !== "viewer";
+export type WritableBusinessModule =
+  | "customers"
+  | "products"
+  | "inventory"
+  | "sales"
+  | "purchases"
+  | "finance";
+
+const roleWriteModules: Record<Exclude<WorkspaceMembership["role"], "owner" | "admin">, readonly WritableBusinessModule[]> = {
+  manager: ["customers", "products", "inventory", "sales", "purchases", "finance"],
+  accountant: ["customers", "sales", "purchases", "finance"],
+  sales: ["customers", "sales"],
+  inventory: ["products", "inventory"],
+  viewer: [],
+};
+
+export function canWriteBusinessData(
+  role: WorkspaceMembership["role"],
+  moduleKey: WritableBusinessModule,
+): boolean {
+  if (role === "owner" || role === "admin") return true;
+  return roleWriteModules[role].includes(moduleKey);
 }
 
 export function canManageWorkspace(role: WorkspaceMembership["role"]): boolean {

@@ -37,7 +37,6 @@ export async function POST(request: Request, { params }: RouteContext) {
   const { orgSlug, invoiceId } = await params;
   const membership = await workspaceForRequest(orgSlug);
   if (!membership) return jsonError("Workspace not found or access denied.", 404);
-  if (!canWriteBusinessData(membership.role)) return jsonError("You do not have permission to post invoices.", 403);
 
   try {
     const result = await db.transaction(async tx => {
@@ -49,6 +48,7 @@ export async function POST(request: Request, { params }: RouteContext) {
       if (!invoice) throw new Error("INVOICE_NOT_FOUND");
       if (invoice.type !== "sales_invoice" && invoice.type !== "purchase_bill") throw new Error("ONLY_BILLS_CAN_POST");
       const moduleKey = invoice.type === "sales_invoice" ? "sales" : "purchases";
+      if (!canWriteBusinessData(membership.role, moduleKey)) throw new Error("ROLE_CANNOT_POST");
       const [enabledModule] = await tx.select({ enabled: organizationModules.enabled })
         .from(organizationModules)
         .where(and(
@@ -280,6 +280,7 @@ export async function POST(request: Request, { params }: RouteContext) {
     const message = error instanceof Error ? error.message : "";
     if (message === "INVOICE_NOT_FOUND") return jsonError("Invoice not found.", 404);
     if (message === "MODULE_DISABLED") return jsonError("This business module is disabled for the workspace.", 404);
+    if (message === "ROLE_CANNOT_POST") return jsonError("You do not have permission to post this document type.", 403);
     if (message === "ONLY_BILLS_CAN_POST") return jsonError("Only sales invoices and purchase bills can be posted.", 400);
     if (message === "INVOICE_NOT_DRAFT") return jsonError("Only draft documents can be posted.", 409);
     if (message === "INVOICE_EMPTY") return jsonError("An invoice with no lines cannot be posted.", 400);

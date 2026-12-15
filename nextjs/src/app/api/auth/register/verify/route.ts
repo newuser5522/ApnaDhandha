@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { and, eq, gt } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import {
   accounts,
@@ -48,32 +48,41 @@ export async function POST(request: Request) {
   }
 
   const email = normalizeEmail(input.email);
-  const [challenge] = await db.select().from(registrationChallenges)
-    .where(eq(registrationChallenges.email, email)).limit(1);
+  const verification = await db.transaction(async (tx) => {
+    // Serialize verification attempts and code consumption for this email.
+    const [challenge] = await tx.select().from(registrationChallenges)
+      .where(eq(registrationChallenges.email, email))
+      .limit(1)
+      .for("update");
 
-  if (!challenge || challenge.expiresAt <= new Date() || challenge.attempts >= 5) {
-    if (challenge) await db.delete(registrationChallenges).where(eq(registrationChallenges.id, challenge.id));
-    return jsonError("The verification code has expired. Request a new one.", 410);
-  }
+    if (!challenge || challenge.expiresAt <= new Date() || challenge.attempts >= 5) {
+      if (challenge) await tx.delete(registrationChallenges).where(eq(registrationChallenges.id, challenge.id));
+      return { status: "expired" as const };
+    }
 
-  const actualHash = hashEmailCode(email, input.code);
-  if (!safeEqualHex(actualHash, challenge.codeHash)) {
-    await db.update(registrationChallenges)
-      .set({ attempts: challenge.attempts + 1 })
-      .where(eq(registrationChallenges.id, challenge.id));
-    return jsonError("The verification code is incorrect.", 400);
-  }
+    const actualHash = hashEmailCode(email, input.code);
+    if (!safeEqualHex(actualHash, challenge.codeHash)) {
+      const attempts = challenge.attempts + 1;
+      if (attempts >= 5) {
+        await tx.delete(registrationChallenges).where(eq(registrationChallenges.id, challenge.id));
+        return { status: "expired" as const };
+      }
+      await tx.update(registrationChallenges)
+        .set({ attempts })
+        .where(eq(registrationChallenges.id, challenge.id));
+      return { status: "invalid" as const };
+    }
 
-  const [existing] = await db.select({ id: users.id }).from(users).where(eq(users.email, email)).limit(1);
-  if (existing) {
-    await db.delete(registrationChallenges).where(eq(registrationChallenges.id, challenge.id));
-    return jsonError("An account with this email already exists. Sign in instead.", 409);
-  }
+    const [existing] = await tx.select({ id: users.id }).from(users)
+      .where(eq(users.email, email)).limit(1);
+    if (existing) {
+      await tx.delete(registrationChallenges).where(eq(registrationChallenges.id, challenge.id));
+      return { status: "existing" as const };
+    }
 
-  const orgBase = slugify(challenge.organizationName) || "business";
-  const orgSlug = `${orgBase}-${randomBytes(3).toString("hex")}`;
+    const orgBase = slugify(challenge.organizationName) || "business";
+    const orgSlug = `${orgBase}-${randomBytes(3).toString("hex")}`;
 
-  const created = await db.transaction(async (tx) => {
     const [organization] = await tx.insert(organizations).values({
       name: challenge.organizationName,
       slug: orgSlug,
@@ -145,13 +154,21 @@ export async function POST(request: Request) {
     await tx.delete(registrationChallenges)
       .where(eq(registrationChallenges.id, challenge.id));
 
-    return { organization, user };
+    return { status: "created" as const, organization, user };
   });
 
-  await createSession(created.user.id);
+  if (verification.status === "expired") {
+    return jsonError("The verification code has expired or reached its attempt limit. Request a new one.", 410);
+  }
+  if (verification.status === "invalid") return jsonError("The verification code is incorrect.", 400);
+  if (verification.status === "existing") {
+    return jsonError("An account with this email already exists. Sign in instead.", 409);
+  }
+
+  await createSession(verification.user.id);
   return noStoreJson({
-    user: created.user,
-    organization: created.organization,
-    redirectTo: `/workspace/${created.organization.slug}/dashboard`,
+    user: verification.user,
+    organization: verification.organization,
+    redirectTo: `/workspace/${verification.organization.slug}/dashboard`,
   }, 201);
 }

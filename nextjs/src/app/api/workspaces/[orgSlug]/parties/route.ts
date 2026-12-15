@@ -51,7 +51,7 @@ export async function POST(request: Request, { params }: RouteContext) {
   const { orgSlug } = await params;
   const membership = await workspaceForModuleRequest(orgSlug, "customers");
   if (!membership) return jsonError("Workspace not found or access denied.", 404);
-  if (!canWriteBusinessData(membership.role)) return jsonError("You do not have permission to add parties.", 403);
+  if (!canWriteBusinessData(membership.role, "customers")) return jsonError("You do not have permission to add parties.", 403);
 
   let body: unknown;
   try { body = await request.json(); } catch { return jsonError("Invalid request body."); }

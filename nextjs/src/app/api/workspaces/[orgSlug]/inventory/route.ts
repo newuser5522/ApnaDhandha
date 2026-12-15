@@ -58,7 +58,7 @@ export async function POST(request:Request,{params}:RouteContext) {
   const {orgSlug}=await params;
   const member=await workspaceForModuleRequest(orgSlug, "inventory");
   if(!member)return jsonError("Workspace not found or access denied.",404);
-  if(!canWriteBusinessData(member.role))return jsonError("You do not have permission to adjust stock.",403);
+  if(!canWriteBusinessData(member.role, "inventory"))return jsonError("You do not have permission to adjust stock.",403);
 
   let body:unknown;
   try{body=await request.json();}catch{return jsonError("Invalid request body.");}
@@ -85,6 +85,16 @@ export async function POST(request:Request,{params}:RouteContext) {
       const [warehouse]=await tx.select({id:warehouses.id}).from(warehouses)
         .where(and(eq(warehouses.id,warehouseId),eq(warehouses.organizationId,member.organizationId),eq(warehouses.isActive,true))).limit(1);
       if(!warehouse)throw new Error("WAREHOUSE_NOT_FOUND");
+
+      if(movementType==="opening") {
+        const [existingOpening]=await tx.select({id:stockMovements.id}).from(stockMovements).where(and(
+          eq(stockMovements.organizationId,member.organizationId),
+          eq(stockMovements.productId,productId),
+          eq(stockMovements.warehouseId,warehouseId),
+          eq(stockMovements.movementType,"opening"),
+        )).limit(1);
+        if(existingOpening)throw new Error("OPENING_EXISTS");
+      }
 
       const [balance]=await tx.select({
         quantity:sql<string>`coalesce(sum(case when ${stockMovements.movementType} in ('opening','purchase','adjustment_in','transfer_in','return_in') then ${stockMovements.quantity}::numeric else -${stockMovements.quantity}::numeric end),0)`,

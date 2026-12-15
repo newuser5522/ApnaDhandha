@@ -32,7 +32,7 @@ export async function POST(request:Request,{params}:RouteContext){
   const {orgSlug}=await params;
   const member=await workspaceForModuleRequest(orgSlug, "finance");
   if(!member)return jsonError("Workspace not found or access denied.",404);
-  if(!canWriteBusinessData(member.role))return jsonError("You do not have permission to record payments.",403);
+  if(!canWriteBusinessData(member.role, "finance"))return jsonError("You do not have permission to record payments.",403);
   let body:unknown;try{body=await request.json();}catch{return jsonError("Invalid request body.");}
   if(!body||typeof body!=="object")return jsonError("Invalid request body.");
   const input=body as Record<string,unknown>;

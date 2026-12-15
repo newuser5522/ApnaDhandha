@@ -5,7 +5,7 @@ import { db } from "@/lib/db";
 import { registrationChallenges, users } from "@/lib/db/schema";
 import { sendTransactionalEmail } from "@/lib/email";
 import { isSameOriginMutation, jsonError, noStoreJson } from "@/lib/http";
-import { hashEmailCode, hashPassword, isValidEmail, normalizeEmail } from "@/lib/security";
+import { hashEmailCode, hashPassword, isValidEmail, isValidIndianStateCode, normalizeEmail } from "@/lib/security";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -29,7 +29,7 @@ export async function POST(request: Request) {
   if (!name || name.length > 160) return jsonError("Enter your name (up to 160 characters).");
   if (!organizationName || organizationName.length > 180) return jsonError("Enter your business name (up to 180 characters).");
   if (!isValidEmail(emailRaw)) return jsonError("Enter a valid email address.");
-  if (!/^\\d{2}$/.test(organizationStateCode)) return jsonError("Choose your business registration state.");
+  if (!isValidIndianStateCode(organizationStateCode)) return jsonError("Choose your business registration state.");
   if (organizationGstin && (!/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(organizationGstin) || organizationGstin.slice(0, 2) !== organizationStateCode)) {
     return jsonError("Enter a valid GSTIN matching your selected state, or leave it blank.");
   }
