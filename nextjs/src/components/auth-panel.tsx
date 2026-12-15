@@ -137,7 +137,7 @@ export function AuthPanel({ initialMode }: { initialMode: Mode }) {
               <Field label="Your name" value={form.name} onChange={v => setForm({...form,name:v})} placeholder="Full name" autoComplete="name"/>
               <Field label="Business name" value={form.organizationName} onChange={v => setForm({...form,organizationName:v})} placeholder="e.g. Shree Traders" icon={<Building2 size={16}/>}/>
               <label className="block"><span className="mb-1.5 block text-sm font-medium text-slate-700">Business registration state</span><select required value={form.organizationStateCode} onChange={e=>setForm({...form,organizationStateCode:e.target.value})} className="w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm outline-none focus:border-indigo-500"><option value="">Select state</option>{[["01","Jammu & Kashmir"],["02","Himachal Pradesh"],["03","Punjab"],["04","Chandigarh"],["05","Uttarakhand"],["06","Haryana"],["07","Delhi"],["08","Rajasthan"],["09","Uttar Pradesh"],["10","Bihar"],["11","Sikkim"],["12","Arunachal Pradesh"],["13","Nagaland"],["14","Manipur"],["15","Mizoram"],["16","Tripura"],["17","Meghalaya"],["18","Assam"],["19","West Bengal"],["20","Jharkhand"],["21","Odisha"],["22","Chhattisgarh"],["23","Madhya Pradesh"],["24","Gujarat"],["25","Daman & Diu"],["26","Dadra & Nagar Haveli"],["27","Maharashtra"],["28","Andhra Pradesh"],["29","Karnataka"],["30","Goa"],["31","Lakshadweep"],["32","Kerala"],["33","Tamil Nadu"],["34","Puducherry"],["35","Andaman & Nicobar Islands"],["36","Telangana"],["37","Andhra Pradesh (New)"],["38","Ladakh"]].map(([code,name])=><option key={code} value={code}>{name}</option>)}</select></label>
-              <Field label="GSTIN (optional)" value={form.organizationGstin} onChange={v => setForm({...form,organizationGstin:v.toUpperCase()})} placeholder="15-character GSTIN"/>
+              <Field label="GSTIN (optional)" value={form.organizationGstin} onChange={v => setForm({...form,organizationGstin:v.toUpperCase()})} placeholder="15-character GSTIN" required={false}/>
             </>}
             {!verifying && <Field label="Email address" value={form.email} onChange={v => setForm({...form,email:v})} placeholder="you@company.com" type="email" autoComplete="email" icon={<Mail size={16}/>}/>}
             {!verifying && <div>
@@ -185,17 +185,17 @@ export function AuthPanel({ initialMode }: { initialMode: Mode }) {
 }
 
 function Field({
-  label, value, onChange, placeholder, type = "text", autoComplete, icon, inputMode, maxLength,
+  label, value, onChange, placeholder, type = "text", autoComplete, icon, inputMode, maxLength, required = true,
 }: {
   label: string; value: string; onChange: (value: string) => void; placeholder: string;
-  type?: string; autoComplete?: string; icon?: ReactNode; inputMode?: "numeric" | "text"; maxLength?: number;
+  type?: string; autoComplete?: string; icon?: ReactNode; inputMode?: "numeric" | "text"; maxLength?: number; required?: boolean;
 }) {
   return <div>
     <label className="mb-1.5 block text-sm font-medium text-slate-700">{label}</label>
     <div className="relative">
       {icon && <span className="absolute left-3 top-3.5 text-slate-400">{icon}</span>}
       <input
-        required type={type} value={value} onChange={e=>onChange(e.target.value)}
+        required={required} type={type} value={value} onChange={e=>onChange(e.target.value)}
         placeholder={placeholder} autoComplete={autoComplete} inputMode={inputMode} maxLength={maxLength}
         className={`w-full rounded-xl border border-slate-200 bg-white py-3 ${icon ? "pl-10" : "px-3"} pr-3 text-sm outline-none transition focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10`}
       />
