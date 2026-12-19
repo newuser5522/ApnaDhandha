@@ -130,6 +130,9 @@ export async function POST(request: Request, { params }: RouteContext) {
 
   const placeOfSupplyStateCode = typeof data.placeOfSupplyStateCode === "string" && /^\d{2}$/.test(data.placeOfSupplyStateCode)
     ? data.placeOfSupplyStateCode : party.stateCode || organization.stateCode;
+  const transportationCost = Number(data.transportationCost ?? 0);
+  if (!Number.isFinite(transportationCost) || transportationCost < 0) return jsonError("Transportation cost must be zero or greater.");
+  const transportationCostAmount = transportationCost.toFixed(2);
 
   if (!Array.isArray(data.items) || data.items.length < 1 || data.items.length > 250) return jsonError("Add between 1 and 250 line items.");
   if (data.items.some(item => !item || typeof item !== "object" || Array.isArray(item))) {
@@ -189,6 +192,7 @@ export async function POST(request: Request, { params }: RouteContext) {
   } catch (error) {
     return jsonError(error instanceof Error ? error.message : "Invalid invoice line items.");
   }
+  const grandTotal = (Number(totals.grandTotal) + transportationCost).toFixed(2);
 
   const prefix = prefixes[type];
   const fy = financialYear(issueDate);
@@ -224,7 +228,8 @@ export async function POST(request: Request, { params }: RouteContext) {
         igstTotal: totals.igstTotal,
         cessTotal: totals.cessTotal,
         roundOff: totals.roundOff,
-        grandTotal: totals.grandTotal,
+        transportationCost: transportationCostAmount,
+        grandTotal,
         amountPaid: "0.00",
         notes: typeof data.notes === "string" ? data.notes.trim().slice(0,2000) : null,
         createdBy: membership.userId,

@@ -2,7 +2,7 @@ import { and, asc, eq, ilike, inArray, or } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { parties } from "@/lib/db/schema";
 import { isSameOriginMutation, jsonError, noStoreJson } from "@/lib/http";
-import { isValidEmail, isValidIndianGstin } from "@/lib/security";
+import { isValidEmail, isValidIndianGstin, normalizeIndianMobile } from "@/lib/security";
 import { canWriteBusinessData, workspaceForModuleRequest, writeAudit } from "@/lib/workspace-api";
 
 export const runtime = "nodejs";
@@ -64,8 +64,8 @@ export async function POST(request: Request, { params }: RouteContext) {
 
   const email = typeof data.email === "string" && data.email.trim() ? data.email.trim().toLowerCase() : null;
   if (email && !isValidEmail(email)) return jsonError("Enter a valid email address.");
-  const phone = typeof data.phone === "string" && data.phone.trim() ? data.phone.trim() : null;
-  if (phone && (phone.length > 40 || !/^[+()\d\s.-]{7,40}$/.test(phone))) return jsonError("Enter a valid contact number.");
+  const phone = normalizeIndianMobile(data.phone);
+  if (!phone) return jsonError("Enter a valid 10-digit Indian mobile number.");
 
   const gstin = typeof data.gstin === "string" && data.gstin.trim() ? data.gstin.trim().toUpperCase() : null;
   if (gstin && !isValidIndianGstin(gstin)) return jsonError("Enter a valid 15-character GSTIN.");

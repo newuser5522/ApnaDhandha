@@ -52,6 +52,7 @@ export async function GET(_request: Request, { params }: RouteContext) {
     igstTotal: invoices.igstTotal,
     cessTotal: invoices.cessTotal,
     roundOff: invoices.roundOff,
+    transportationCost: invoices.transportationCost,
     grandTotal: invoices.grandTotal,
     notes: invoices.notes,
     organizationName: organizations.name,
@@ -117,6 +118,7 @@ export async function GET(_request: Request, { params }: RouteContext) {
     igstTotal: row.igstTotal,
     cessTotal: row.cessTotal,
     roundOff: row.roundOff,
+    transportationCost: row.transportationCost,
     grandTotal: row.grandTotal,
     notes: row.notes,
   };
@@ -157,6 +159,7 @@ export async function GET(_request: Request, { params }: RouteContext) {
         placeOfSupplyStateCode: document.placeOfSupplyStateCode,
         status: document.status,
         notes: document.notes,
+        transportationCost: document.transportationCost,
         convertedInvoiceId: conversion?.invoiceId ?? null,
       },
     });
@@ -168,24 +171,26 @@ export async function GET(_request: Request, { params }: RouteContext) {
 export async function PATCH(request: Request, { params }: RouteContext) {
   if (!isSameOriginMutation(request)) return jsonError("Request origin rejected.", 403);
   const { orgSlug, invoiceId } = await params;
-  if (!isUuid(invoiceId)) return jsonError("Quotation not found.", 404);
+  if (!isUuid(invoiceId)) return jsonError("Sales document not found.", 404);
 
   const membership = await workspaceForRequest(orgSlug);
   if (!membership) return jsonError("Workspace not found or access denied.", 404);
-  if (!canWriteBusinessData(membership.role, "sales")) return jsonError("You do not have permission to edit quotations.", 403);
+  if (!canWriteBusinessData(membership.role, "sales")) return jsonError("You do not have permission to edit sales documents.", 403);
   if (!await workspaceForModuleRequest(orgSlug, "sales")) return jsonError("This business module is disabled for the workspace.", 404);
 
   let body: unknown;
   try { body = await request.json(); } catch { return jsonError("Invalid request body."); }
   if (!body || typeof body !== "object" || Array.isArray(body)) return jsonError("Invalid request body.");
   const data = body as Record<string, unknown>;
+  const documentType = data.type;
+  if (documentType !== "quotation" && documentType !== "sales_invoice") return jsonError("Invalid sales document type.");
   const partyId = typeof data.partyId === "string" ? data.partyId : "";
   const issueDate = isDate(data.issueDate) ? data.issueDate : null;
   const dueDate = data.dueDate === "" || data.dueDate == null ? null : isDate(data.dueDate) ? data.dueDate : undefined;
   if (!isUuid(partyId)) return jsonError("Choose a customer.");
-  if (!issueDate) return jsonError("Enter a valid quotation date.");
-  if (dueDate === undefined) return jsonError("Enter a valid validity date.");
-  if (dueDate && dueDate < issueDate) return jsonError("Validity date cannot be before the quotation date.");
+  if (!issueDate) return jsonError("Enter a valid document date.");
+  if (dueDate === undefined) return jsonError("Enter a valid due date.");
+  if (dueDate && dueDate < issueDate) return jsonError("Due date cannot be before the document date.");
   if (!Array.isArray(data.items) || data.items.length < 1 || data.items.length > 250) {
     return jsonError("Add between 1 and 250 line items.");
   }
@@ -211,6 +216,9 @@ export async function PATCH(request: Request, { params }: RouteContext) {
   const placeOfSupplyStateCode = typeof data.placeOfSupplyStateCode === "string" && /^\d{2}$/.test(data.placeOfSupplyStateCode)
     ? data.placeOfSupplyStateCode
     : party.stateCode || organization.stateCode;
+  const transportationCost = Number(data.transportationCost ?? 0);
+  if (!Number.isFinite(transportationCost) || transportationCost < 0) return jsonError("Transportation cost must be zero or greater.");
+  const transportationCostAmount = transportationCost.toFixed(2);
   const rawItems = data.items as Record<string, unknown>[];
   if (rawItems.some(item => item.productId != null && typeof item.productId !== "string")) {
     return jsonError("A selected product is invalid.");
@@ -261,24 +269,26 @@ export async function PATCH(request: Request, { params }: RouteContext) {
   } catch (error) {
     return jsonError(error instanceof Error ? error.message : "Invalid quotation line items.");
   }
+  const grandTotal = (Number(totals.grandTotal) + transportationCost).toFixed(2);
 
   try {
     const updated = await db.transaction(async tx => {
-      const [quotation] = await tx.select({
+      const [document] = await tx.select({
         id: invoices.id,
         documentNumber: invoices.documentNumber,
+        type: invoices.type,
         status: invoices.status,
       }).from(invoices).where(and(
         eq(invoices.id, invoiceId),
         eq(invoices.organizationId, membership.organizationId),
-        eq(invoices.type, "quotation"),
+        eq(invoices.type, documentType),
       )).limit(1).for("update");
-      if (!quotation) throw new Error("QUOTATION_NOT_FOUND");
-      if (quotation.status !== "draft") throw new Error("QUOTATION_NOT_DRAFT");
+      if (!document) throw new Error("DOCUMENT_NOT_FOUND");
+      if (document.status !== "draft") throw new Error("DOCUMENT_NOT_DRAFT");
 
       const [conversion] = await tx.select({ id: quotationConversions.id })
         .from(quotationConversions).where(and(
-          eq(quotationConversions.quotationId, quotation.id),
+          eq(quotationConversions.quotationId, document.id),
           eq(quotationConversions.organizationId, membership.organizationId),
         )).limit(1);
       if (conversion) throw new Error("QUOTATION_ALREADY_CONVERTED");
@@ -296,23 +306,24 @@ export async function PATCH(request: Request, { params }: RouteContext) {
         igstTotal: totals.igstTotal,
         cessTotal: totals.cessTotal,
         roundOff: totals.roundOff,
-        grandTotal: totals.grandTotal,
+        transportationCost: transportationCostAmount,
+        grandTotal,
         notes: typeof data.notes === "string" ? data.notes.trim().slice(0, 2000) : null,
         updatedAt: new Date(),
       }).where(and(
-        eq(invoices.id, quotation.id),
+        eq(invoices.id, document.id),
         eq(invoices.organizationId, membership.organizationId),
         eq(invoices.status, "draft"),
       )).returning({ id: invoices.id, documentNumber: invoices.documentNumber, grandTotal: invoices.grandTotal });
-      if (!result) throw new Error("QUOTATION_NOT_DRAFT");
+      if (!result) throw new Error("DOCUMENT_NOT_DRAFT");
 
       await tx.delete(invoiceItems).where(and(
-        eq(invoiceItems.invoiceId, quotation.id),
+        eq(invoiceItems.invoiceId, document.id),
         eq(invoiceItems.organizationId, membership.organizationId),
       ));
       await tx.insert(invoiceItems).values(totals.lines.map(line => ({
         organizationId: membership.organizationId,
-        invoiceId: quotation.id,
+        invoiceId: document.id,
         productId: line.productId,
         description: line.description,
         hsnSac: line.hsnSac,
@@ -331,21 +342,23 @@ export async function PATCH(request: Request, { params }: RouteContext) {
       await tx.insert(auditLogs).values({
         organizationId: membership.organizationId,
         actorUserId: membership.userId,
-        action: "quotation.draft_updated",
-        entityType: "quotation",
-        entityId: quotation.id,
-        metadata: { documentNumber: quotation.documentNumber },
+        action: documentType === "quotation" ? "quotation.draft_updated" : "sales_invoice.draft_updated",
+        entityType: documentType,
+        entityId: document.id,
+        metadata: { documentNumber: document.documentNumber },
       });
       return result;
     });
 
-    return noStoreJson({ quotation: updated, totals });
+    return noStoreJson(documentType === "sales_invoice"
+      ? { invoice: updated, totals }
+      : { quotation: updated, totals });
   } catch (error) {
     const message = error instanceof Error ? error.message : "";
-    if (message === "QUOTATION_NOT_FOUND") return jsonError("Quotation not found.", 404);
-    if (message === "QUOTATION_NOT_DRAFT") return jsonError("Only draft quotations can be edited.", 409);
+    if (message === "DOCUMENT_NOT_FOUND") return jsonError("Sales document not found.", 404);
+    if (message === "DOCUMENT_NOT_DRAFT") return jsonError("Only draft invoices and quotations can be edited.", 409);
     if (message === "QUOTATION_ALREADY_CONVERTED") return jsonError("This quotation has already been converted.", 409);
-    console.error("Quotation update failed.", error);
-    return jsonError("Could not update the quotation. No changes were saved.", 500);
+    console.error("Sales document update failed.", error);
+    return jsonError("Could not update the sales document. No changes were saved.", 500);
   }
 }

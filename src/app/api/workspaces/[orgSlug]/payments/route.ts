@@ -16,7 +16,7 @@ export async function GET(_request:Request,{params}:RouteContext){
   if(!member)return jsonError("Workspace not found or access denied.",404);
   const rows=await db.select({
     id:payments.id,direction:payments.direction,amount:payments.amount,paymentDate:payments.paymentDate,
-    method:payments.method,reference:payments.reference,partyName:parties.displayName,
+    method:payments.method,reference:payments.reference,partyId:payments.partyId,partyName:parties.displayName,
     documentNumber:invoices.documentNumber,
   }).from(payments)
     .innerJoin(parties,and(eq(payments.partyId,parties.id),eq(payments.organizationId,parties.organizationId)))
