@@ -54,18 +54,35 @@ export type SalesDocumentData = {
 
 function amount(value: string): string {
   const parsed = Number(value);
-  return `INR ${Number.isFinite(parsed) ? parsed.toLocaleString("en-IN", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  }) : "0.00"}`;
+  return `INR ${Number.isFinite(parsed)
+    ? parsed.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+    : "0.00"}`;
+}
+
+function numberAmount(value: string): string {
+  const parsed = Number(value);
+  return Number.isFinite(parsed)
+    ? parsed.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+    : "0.00";
 }
 
 function dateLabel(value: string | null): string {
-  if (!value) return "—";
+  if (!value) return "-";
   const date = new Date(`${value}T00:00:00Z`);
   return Number.isNaN(date.getTime())
     ? value
     : new Intl.DateTimeFormat("en-IN", { day: "2-digit", month: "short", year: "numeric", timeZone: "UTC" }).format(date);
+}
+
+function addressLines(party: SalesDocumentData["party"]): string[] {
+  return [
+    party.legalName && party.legalName !== party.name ? party.legalName : "",
+    ...Object.values(party.billingAddress ?? {}).filter(Boolean),
+    party.gstin ? `GSTIN: ${party.gstin}` : "",
+    party.stateCode ? `State code: ${party.stateCode}` : "",
+    party.phone ? `Phone: ${party.phone}` : "",
+    party.email || "",
+  ].filter(Boolean);
 }
 
 function addPageFooter(pdf: jsPDF) {
@@ -74,7 +91,7 @@ function addPageFooter(pdf: jsPDF) {
     pdf.setPage(page);
     pdf.setFont("helvetica", "normal");
     pdf.setFontSize(8);
-    pdf.setTextColor(100);
+    pdf.setTextColor(80);
     pdf.text(`Page ${page} of ${totalPages}`, 196, 287, { align: "right" });
   }
 }
@@ -83,148 +100,171 @@ export function createSalesDocumentPdf(data: SalesDocumentData): Blob {
   const { document, organization, party, items } = data;
   const pdf = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
   const pageWidth = pdf.internal.pageSize.getWidth();
-  const heading = document.type === "quotation" ? "QUOTATION" : "TAX INVOICE";
+  const teal: [number, number, number] = [29, 78, 74];
+  const charcoal: [number, number, number] = [31, 48, 58];
+  const gold: [number, number, number] = [217, 163, 46];
+  const pale: [number, number, number] = [238, 242, 242];
 
   pdf.setFont("helvetica", "bold");
   pdf.setFontSize(15);
-  pdf.setTextColor(15, 23, 42);
-  pdf.text(organization.name, 14, 17, { maxWidth: 105 });
-  pdf.setFont("helvetica", "normal");
-  pdf.setFontSize(9);
-  pdf.setTextColor(71, 85, 105);
-  let businessY = 23;
-  if (organization.legalName && organization.legalName !== organization.name) {
-    pdf.text(organization.legalName, 14, businessY, { maxWidth: 105 });
-    businessY += 5;
-  }
-  if (organization.gstin) {
-    pdf.text(`GSTIN: ${organization.gstin}`, 14, businessY);
-    businessY += 5;
-  }
-  if (organization.stateCode) pdf.text(`State code: ${organization.stateCode}`, 14, businessY);
+  pdf.setTextColor(...teal);
+  pdf.text(organization.name, 14, 17);
 
   pdf.setFont("helvetica", "bold");
-  pdf.setFontSize(16);
-  pdf.setTextColor(79, 70, 229);
-  pdf.text(heading, pageWidth - 14, 17, { align: "right" });
-  pdf.setFont("helvetica", "normal");
-  pdf.setFontSize(9);
-  pdf.setTextColor(51, 65, 85);
-  pdf.text(`No: ${document.documentNumber}`, pageWidth - 14, 24, { align: "right" });
-  pdf.text(`Date: ${dateLabel(document.issueDate)}`, pageWidth - 14, 29, { align: "right" });
-  pdf.text(
-    `${document.type === "quotation" ? "Valid until" : "Due date"}: ${dateLabel(document.dueDate)}`,
-    pageWidth - 14,
-    34,
-    { align: "right" },
-  );
-  if (document.type === "sales_invoice") {
-    pdf.text(`Status: ${document.status.toUpperCase()}`, pageWidth - 14, 39, { align: "right" });
-  }
+  pdf.setFontSize(17);
+  pdf.setTextColor(...charcoal);
+  pdf.text(document.type === "quotation" ? "QUOTATION" : "TAX INVOICE", pageWidth - 14, 17, { align: "right" });
 
-  pdf.setDrawColor(226, 232, 240);
-  pdf.line(14, 45, pageWidth - 14, 45);
+  pdf.setFont("helvetica", "normal");
+  pdf.setFontSize(8);
+  pdf.setTextColor(105, 119, 123);
+  if (organization.gstin) pdf.text(`GSTIN: ${organization.gstin}`, 14, 23);
+  if (organization.stateCode) pdf.text(`State code: ${organization.stateCode}`, 14, 28);
+
+  pdf.setDrawColor(...gold);
+  pdf.setLineWidth(0.9);
+  pdf.line(14, 38, pageWidth - 14, 38);
+
+  const infoY = 42;
+  const infoWidth = (pageWidth - 28) / 5;
+  const info = [
+    [document.type === "quotation" ? "Quotation No." : "Invoice No.", document.documentNumber],
+    ["Document Date", dateLabel(document.issueDate)],
+    [document.type === "quotation" ? "Valid Until" : "Due Date", dateLabel(document.dueDate)],
+    ["Place of Supply", party.stateCode || organization.stateCode || "-"],
+    ["Reverse Charge", "No"],
+  ];
+  info.forEach(([label, value], index) => {
+    const x = 14 + index * infoWidth;
+    pdf.setFillColor(...pale);
+    pdf.rect(x, infoY, infoWidth - 1, 18, "F");
+    pdf.setFont("helvetica", "normal");
+    pdf.setFontSize(7);
+    pdf.setTextColor(105, 119, 123);
+    pdf.text(label, x + 3, infoY + 5);
+    pdf.setFont("helvetica", "bold");
+    pdf.setFontSize(8);
+    pdf.setTextColor(...charcoal);
+    pdf.text(value, x + 3, infoY + 12, { maxWidth: infoWidth - 6 });
+  });
+
+  const partyY = 66;
+  const partyWidth = (pageWidth - 31) / 2;
+  pdf.setFillColor(255, 255, 255);
+  pdf.setDrawColor(210, 216, 218);
+  pdf.rect(14, partyY, partyWidth, 30, "FD");
+  pdf.rect(17 + partyWidth, partyY, partyWidth, 30, "FD");
+
   pdf.setFont("helvetica", "bold");
-  pdf.setFontSize(9);
-  pdf.setTextColor(30, 41, 59);
-  pdf.text("BILL TO", 14, 52);
+  pdf.setFontSize(8);
+  pdf.setTextColor(...charcoal);
+  pdf.text("Bill To", 17, partyY + 5);
+  pdf.text("Ship To", 20 + partyWidth, partyY + 5);
   pdf.setFont("helvetica", "normal");
-  pdf.setFontSize(9);
-  pdf.setTextColor(51, 65, 85);
-  const customerLines = [
-    party.name,
-    party.legalName && party.legalName !== party.name ? party.legalName : "",
-    party.gstin ? `GSTIN: ${party.gstin}` : "",
-    party.stateCode ? `State code: ${party.stateCode}` : "",
-    ...Object.values(party.billingAddress ?? {}).filter(Boolean),
-    party.phone ? `Phone: ${party.phone}` : "",
-    party.email || "",
-  ].filter(Boolean);
-  let customerY = 58;
-  for (const line of customerLines) {
-    const wrapped = pdf.splitTextToSize(line, 175);
-    pdf.text(wrapped, 14, customerY);
-    customerY += wrapped.length * 4.5;
-  }
+  pdf.setFontSize(8);
+  pdf.setTextColor(60);
+  pdf.text(party.name, 17, partyY + 11);
+  pdf.text(party.name, 20 + partyWidth, partyY + 11);
+  const partyAddress = addressLines(party);
+  partyAddress.slice(0, 3).forEach((line, index) => {
+    pdf.text(line, 17, partyY + 16 + index * 4, { maxWidth: partyWidth - 6 });
+    pdf.text(line, 20 + partyWidth, partyY + 16 + index * 4, { maxWidth: partyWidth - 6 });
+  });
 
-  const tableStart = Math.max(70, customerY + 3);
+  pdf.setFont("helvetica", "normal");
+  pdf.setFontSize(7);
+  pdf.setTextColor(85);
+  pdf.text("Original for Recipient", pageWidth - 14, 102, { align: "right" });
+
   autoTable(pdf, {
-    startY: tableStart,
-    head: [["#", "Description", "HSN/SAC", "Qty", "Unit price", "Discount", "GST", "Line total"]],
+    startY: 106,
+    margin: { left: 14, right: 14 },
+    head: [["#", "Description", "HSN/SAC", "Qty", "Unit", "Rate", "Taxable", "GST%", "GST Amt"]],
     body: items.map((item, index) => [
       String(index + 1),
       item.description,
-      item.hsnSac || "—",
-      `${item.quantity} ${item.unit}`,
-      amount(item.unitPrice),
-      amount(item.discountAmount),
+      item.hsnSac || "-",
+      item.quantity,
+      item.unit,
+      numberAmount(item.unitPrice),
+      numberAmount(item.taxableValue),
       `${item.gstRate}%`,
-      amount(item.lineTotal),
+      numberAmount(String(Number(item.cgstAmount) + Number(item.sgstAmount) + Number(item.igstAmount) + Number(item.cessAmount))),
     ]),
     theme: "grid",
-    margin: { left: 14, right: 14, bottom: 20 },
-    styles: { font: "helvetica", fontSize: 7.5, cellPadding: 2.2, overflow: "linebreak" },
-    headStyles: { fillColor: [30, 41, 59], textColor: [255, 255, 255], fontStyle: "bold" },
-    alternateRowStyles: { fillColor: [248, 250, 252] },
+    styles: { font: "helvetica", fontSize: 7, cellPadding: 1.8, textColor: [31, 48, 58], overflow: "linebreak" },
+    headStyles: { fillColor: teal, textColor: [255, 255, 255], fontStyle: "bold", halign: "center" },
     columnStyles: {
-      0: { cellWidth: 8, halign: "right" },
-      1: { cellWidth: "auto" },
-      2: { cellWidth: 19 },
-      3: { cellWidth: 17, halign: "right" },
-      4: { cellWidth: 24, halign: "right" },
+      0: { cellWidth: 7, halign: "center" },
+      1: { cellWidth: 46 },
+      2: { cellWidth: 15, halign: "center" },
+      3: { cellWidth: 11, halign: "right" },
+      4: { cellWidth: 13, halign: "center" },
       5: { cellWidth: 20, halign: "right" },
-      6: { cellWidth: 12, halign: "right" },
-      7: { cellWidth: 25, halign: "right" },
+      6: { cellWidth: 21, halign: "right" },
+      7: { cellWidth: 13, halign: "right" },
+      8: { cellWidth: 22, halign: "right" },
     },
   });
 
-  const finalY = (pdf as jsPDF & { lastAutoTable?: { finalY?: number } }).lastAutoTable?.finalY ?? tableStart;
+  const finalY = (pdf as jsPDF & { lastAutoTable?: { finalY?: number } }).lastAutoTable?.finalY ?? 160;
+  const taxY = finalY + 7;
+  autoTable(pdf, {
+    startY: taxY,
+    margin: { left: 14, right: 75 },
+    head: [["HSN/SAC", "Taxable", "CGST", "SGST", "IGST", "Total Tax"]],
+    body: [[
+      items.map((item) => item.hsnSac || "-").filter((value, index, all) => all.indexOf(value) === index).join(", ") || "-",
+      numberAmount(document.taxableTotal),
+      numberAmount(document.cgstTotal),
+      numberAmount(document.sgstTotal),
+      numberAmount(document.igstTotal),
+      numberAmount(String(Number(document.cgstTotal) + Number(document.sgstTotal) + Number(document.igstTotal) + Number(document.cessTotal))),
+    ]],
+    theme: "grid",
+    styles: { fontSize: 7, cellPadding: 1.5 },
+    headStyles: { fillColor: pale, textColor: charcoal, fontStyle: "bold" },
+  });
+
+  let totalsY = finalY + 8;
+  const totalsX = pageWidth - 70;
   const totals = [
-    ["Subtotal", document.subtotal],
-    ["Discount", document.discountTotal],
     ["Taxable value", document.taxableTotal],
-    ["CGST", document.cgstTotal],
-    ["SGST", document.sgstTotal],
-    ["IGST", document.igstTotal],
-    ["Cess", document.cessTotal],
+    ["GST", String(Number(document.cgstTotal) + Number(document.sgstTotal) + Number(document.igstTotal) + Number(document.cessTotal))],
     ["Round off", document.roundOff],
-  ].filter(([label, value]) => label === "Subtotal" || label === "Discount" || Number(value) !== 0);
-  let totalY = finalY + 8;
-  if (totalY + totals.length * 5 + 13 > 276) {
-    pdf.addPage();
-    totalY = 20;
-  }
-  pdf.setFontSize(9);
+  ];
+  pdf.setFont("helvetica", "normal");
+  pdf.setFontSize(8);
   for (const [label, value] of totals) {
-    pdf.setFont("helvetica", "normal");
-    pdf.setTextColor(71, 85, 105);
-    pdf.text(label, pageWidth - 70, totalY);
-    pdf.text(amount(value), pageWidth - 14, totalY, { align: "right" });
-    totalY += 5;
+    pdf.setTextColor(60);
+    pdf.text(label, totalsX, totalsY);
+    pdf.text(amount(value), pageWidth - 14, totalsY, { align: "right" });
+    totalsY += 5;
   }
-  pdf.setDrawColor(203, 213, 225);
-  pdf.line(pageWidth - 75, totalY, pageWidth - 14, totalY);
-  totalY += 6;
   pdf.setFont("helvetica", "bold");
-  pdf.setFontSize(11);
-  pdf.setTextColor(15, 23, 42);
-  pdf.text("GRAND TOTAL", pageWidth - 70, totalY);
-  pdf.text(amount(document.grandTotal), pageWidth - 14, totalY, { align: "right" });
-  totalY += 9;
+  pdf.setFontSize(10);
+  pdf.setTextColor(...charcoal);
+  pdf.text("Grand Total", totalsX, totalsY + 3);
+  pdf.text(amount(document.grandTotal), pageWidth - 14, totalsY + 3, { align: "right" });
 
-  if (document.notes) {
-    if (totalY > 268) {
-      pdf.addPage();
-      totalY = 20;
-    }
-    pdf.setFont("helvetica", "bold");
-    pdf.setFontSize(9);
-    pdf.text("Notes", 14, totalY);
-    pdf.setFont("helvetica", "normal");
-    pdf.setFontSize(8);
-    pdf.text(pdf.splitTextToSize(document.notes, pageWidth - 28), 14, totalY + 5);
-  }
+  const lowerY = Math.max((pdf as jsPDF & { lastAutoTable?: { finalY?: number } }).lastAutoTable?.finalY ?? taxY, totalsY + 12) + 8;
+  pdf.setDrawColor(210, 216, 218);
+  pdf.line(14, lowerY, pageWidth - 14, lowerY);
+  pdf.setFont("helvetica", "bold");
+  pdf.setFontSize(8);
+  pdf.setTextColor(...charcoal);
+  pdf.text("Bank Details", 14, lowerY + 6);
+  pdf.text("Terms & Conditions", pageWidth / 2 + 2, lowerY + 6);
+  pdf.setFont("helvetica", "normal");
+  pdf.setFontSize(8);
+  pdf.setTextColor(60);
+  pdf.text(document.notes ? pdf.splitTextToSize(document.notes, pageWidth / 2 - 18) : "-", 14, lowerY + 12);
+  pdf.text(document.notes ? pdf.splitTextToSize(document.notes, pageWidth / 2 - 18) : "-", pageWidth / 2 + 2, lowerY + 12);
 
+  pdf.setFont("helvetica", "normal");
+  pdf.setFontSize(8);
+  pdf.setTextColor(105);
+  pdf.text("Generated by Apna Dhandha", pageWidth - 14, 281, { align: "right" });
   addPageFooter(pdf);
   return pdf.output("blob");
 }

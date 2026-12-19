@@ -35,6 +35,9 @@ export async function recordLoginFailure(email: string): Promise<{ blocked: bool
   const now = new Date();
   const windowStart = new Date(now.getTime() - WINDOW_MS);
   const blockedUntil = new Date(now.getTime() + WINDOW_MS);
+  const nowSql = now.toISOString();
+  const windowStartSql = windowStart.toISOString();
+  const blockedUntilSql = blockedUntil.toISOString();
 
   const [row] = await db.insert(authRateLimits).values({
     scope: "login",
@@ -46,12 +49,12 @@ export async function recordLoginFailure(email: string): Promise<{ blocked: bool
   }).onConflictDoUpdate({
     target: [authRateLimits.scope, authRateLimits.subjectHash],
     set: {
-      attempts: sql`CASE WHEN ${authRateLimits.windowStartedAt} < ${windowStart} THEN 1 ELSE ${authRateLimits.attempts} + 1 END`,
-      windowStartedAt: sql`CASE WHEN ${authRateLimits.windowStartedAt} < ${windowStart} THEN ${now} ELSE ${authRateLimits.windowStartedAt} END`,
+      attempts: sql`CASE WHEN ${authRateLimits.windowStartedAt} < ${windowStartSql}::timestamptz THEN 1 ELSE ${authRateLimits.attempts} + 1 END`,
+      windowStartedAt: sql`CASE WHEN ${authRateLimits.windowStartedAt} < ${windowStartSql}::timestamptz THEN ${nowSql}::timestamptz ELSE ${authRateLimits.windowStartedAt} END`,
       blockedUntil: sql`CASE
-        WHEN ${authRateLimits.blockedUntil} > ${now} THEN ${authRateLimits.blockedUntil}
-        WHEN ${authRateLimits.windowStartedAt} < ${windowStart} THEN NULL
-        WHEN ${authRateLimits.attempts} >= ${MAX_FAILED_ATTEMPTS - 1} THEN ${blockedUntil}
+        WHEN ${authRateLimits.blockedUntil} > ${nowSql}::timestamptz THEN ${authRateLimits.blockedUntil}
+        WHEN ${authRateLimits.windowStartedAt} < ${windowStartSql}::timestamptz THEN NULL
+        WHEN ${authRateLimits.attempts} >= ${MAX_FAILED_ATTEMPTS - 1} THEN ${blockedUntilSql}::timestamptz
         ELSE NULL END`,
       updatedAt: now,
     },

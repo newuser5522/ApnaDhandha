@@ -29,6 +29,10 @@ type Party = {
   displayName: string;
   kind: string;
   stateCode: string | null;
+  gstin?: string | null;
+  phone?: string | null;
+  email?: string | null;
+  billingAddress?: Record<string, string> | null;
 };
 type Product = {
   id: string;
@@ -107,6 +111,16 @@ export function SalesManager({ orgSlug }: { orgSlug: string }) {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [partyId, setPartyId] = useState("");
+  const [showQuickCustomer, setShowQuickCustomer] = useState(false);
+  const [savingCustomer, setSavingCustomer] = useState(false);
+  const [quickCustomer, setQuickCustomer] = useState({
+    displayName: "",
+    gstin: "",
+    stateCode: "",
+    phone: "",
+    email: "",
+    address: "",
+  });
   const [issueDate, setIssueDate] = useState(
     new Date().toISOString().slice(0, 10),
   );
@@ -210,6 +224,57 @@ export function SalesManager({ orgSlug }: { orgSlug: string }) {
     setItems((current) =>
       current.map((line, i) => (i === index ? { ...line, ...changes } : line)),
     );
+  }
+
+  async function saveQuickCustomer() {
+    if (!quickCustomer.displayName.trim()) {
+      setError("Enter a customer name.");
+      return;
+    }
+    setSavingCustomer(true);
+    setError("");
+    try {
+      const response = await fetch(`${base}/parties`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({
+          displayName: quickCustomer.displayName.trim(),
+          kind: "customer",
+          gstin: quickCustomer.gstin.trim(),
+          stateCode: quickCustomer.stateCode.trim(),
+          phone: quickCustomer.phone.trim(),
+          email: quickCustomer.email.trim(),
+          address: quickCustomer.address.trim()
+            ? { line1: quickCustomer.address.trim() }
+            : {},
+        }),
+      });
+      const result = await readApiResponse<{ party?: Party; error?: string }>(
+        response,
+        "Adding customer",
+      );
+      if (!response.ok || !result.party)
+        throw new Error(apiErrorMessage(result, "Could not add customer."));
+      setParties((current) => [...current, result.party!].sort((a, b) =>
+        a.displayName.localeCompare(b.displayName),
+      ));
+      setPartyId(result.party.id);
+      setQuickCustomer({
+        displayName: "",
+        gstin: "",
+        stateCode: "",
+        phone: "",
+        email: "",
+        address: "",
+      });
+      setShowQuickCustomer(false);
+      setNotice("Customer added and selected.");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not add customer.");
+    } finally {
+      setSavingCustomer(false);
+    }
   }
 
   function chooseProduct(index: number, product: Product) {
@@ -730,10 +795,19 @@ export function SalesManager({ orgSlug }: { orgSlug: string }) {
             </div>
             <form onSubmit={saveDocument} className="space-y-5 p-5">
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                <label className="lg:col-span-2">
-                  <span className="mb-1.5 block text-sm font-medium text-slate-700">
-                    Customer
-                  </span>
+                <div className="lg:col-span-2">
+                  <div className="mb-1.5 flex items-center justify-between">
+                    <span className="text-sm font-medium text-slate-700">
+                      Customer
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setShowQuickCustomer((current) => !current)}
+                      className="text-xs font-semibold text-indigo-600 hover:text-indigo-700"
+                    >
+                      {showQuickCustomer ? "Cancel" : "+ Add manually"}
+                    </button>
+                  </div>
                   <select
                     required
                     value={partyId}
@@ -747,7 +821,58 @@ export function SalesManager({ orgSlug }: { orgSlug: string }) {
                       </option>
                     ))}
                   </select>
-                </label>
+                  {showQuickCustomer ? (
+                    <div className="mt-3 grid gap-2 rounded-lg border border-indigo-100 bg-indigo-50/40 p-3 sm:grid-cols-2">
+                      <input
+                        required
+                        value={quickCustomer.displayName}
+                        onChange={(e) => setQuickCustomer((current) => ({ ...current, displayName: e.target.value }))}
+                        className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm sm:col-span-2"
+                        placeholder="Customer name"
+                      />
+                      <input
+                        value={quickCustomer.gstin}
+                        onChange={(e) => setQuickCustomer((current) => ({ ...current, gstin: e.target.value }))}
+                        className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm"
+                        placeholder="GSTIN"
+                      />
+                      <input
+                        value={quickCustomer.stateCode}
+                        onChange={(e) => setQuickCustomer((current) => ({ ...current, stateCode: e.target.value }))}
+                        className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm"
+                        placeholder="State code"
+                        maxLength={2}
+                      />
+                      <input
+                        value={quickCustomer.phone}
+                        onChange={(e) => setQuickCustomer((current) => ({ ...current, phone: e.target.value }))}
+                        className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm"
+                        placeholder="Phone"
+                      />
+                      <input
+                        value={quickCustomer.email}
+                        onChange={(e) => setQuickCustomer((current) => ({ ...current, email: e.target.value }))}
+                        className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm"
+                        placeholder="Email"
+                        type="email"
+                      />
+                      <input
+                        value={quickCustomer.address}
+                        onChange={(e) => setQuickCustomer((current) => ({ ...current, address: e.target.value }))}
+                        className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm sm:col-span-2"
+                        placeholder="Billing address"
+                      />
+                      <button
+                        type="button"
+                        disabled={savingCustomer}
+                        onClick={saveQuickCustomer}
+                        className="rounded-lg bg-indigo-600 px-3 py-2 text-sm font-semibold text-white disabled:opacity-60 sm:col-span-2"
+                      >
+                        {savingCustomer ? "Adding…" : "Save customer"}
+                      </button>
+                    </div>
+                  ) : null}
+                </div>
                 <label>
                   <span className="mb-1.5 block text-sm font-medium text-slate-700">
                     {activeDocument === "quotation"
