@@ -127,6 +127,7 @@ export function SalesManager({ orgSlug }: { orgSlug: string }) {
   const [dueDate, setDueDate] = useState("");
   const [placeOfSupply, setPlaceOfSupply] = useState("");
   const [notes, setNotes] = useState("");
+  const [transportationCost, setTransportationCost] = useState("0");
   const [items, setItems] = useState<Line[]>([emptyLine()]);
   const preservePlaceOfSupply = useRef(false);
 
@@ -294,37 +295,41 @@ export function SalesManager({ orgSlug }: { orgSlug: string }) {
     setIssueDate(new Date().toISOString().slice(0, 10));
     setDueDate("");
     setNotes("");
+    setTransportationCost("0");
     setItems([emptyLine()]);
     setError("");
     setOpen(true);
   }
 
-  async function editQuotation(quotation: Invoice) {
-    setLoadingQuotation(quotation.id);
+  async function editDocument(document: Invoice) {
+    setLoadingQuotation(document.id);
     setError("");
     setNotice("");
     try {
-      const response = await fetch(`${base}/invoices/${quotation.id}`, {
+      const response = await fetch(`${base}/invoices/${document.id}`, {
         cache: "no-store",
       });
       const result = await readApiResponse<{
-        quotation?: { partyId: string; issueDate: string; dueDate: string | null; placeOfSupplyStateCode: string | null; notes: string | null };
+        document?: { partyId: string; issueDate: string; dueDate: string | null; placeOfSupplyStateCode: string | null; notes: string | null; transportationCost?: string };
+        quotation?: { partyId: string; issueDate: string; dueDate: string | null; placeOfSupplyStateCode: string | null; notes: string | null; transportationCost?: string };
         items?: Array<{ productId: string | null; description: string; unit: string; hsnSac: string | null; gstRate: string; quantity: string; unitPrice: string; discountAmount: string }>;
         error?: string;
-      }>(response, "Loading quotation");
+      }>(response, "Loading sales document");
       if (!response.ok)
-        throw new Error(apiErrorMessage(result, "Could not load quotation."));
-      if (!result.quotation || !Array.isArray(result.items))
-        throw new Error("The quotation response is incomplete.");
-      preservePlaceOfSupply.current = quotation.partyId !== partyId;
-      setEditingQuotationId(quotation.id);
-      setPartyId(result.quotation.partyId);
-      setIssueDate(result.quotation.issueDate);
-      setDueDate(result.quotation.dueDate || "");
+        throw new Error(apiErrorMessage(result, "Could not load sales document."));
+      const editableDocument = result.quotation || result.document;
+      if (!editableDocument || !Array.isArray(result.items))
+        throw new Error("The sales document response is incomplete.");
+      preservePlaceOfSupply.current = document.partyId !== partyId;
+      setEditingQuotationId(document.id);
+      setPartyId(editableDocument.partyId);
+      setIssueDate(editableDocument.issueDate);
+      setDueDate(editableDocument.dueDate || "");
       setPlaceOfSupply(
-        result.quotation.placeOfSupplyStateCode || businessState,
+        editableDocument.placeOfSupplyStateCode || businessState,
       );
-      setNotes(result.quotation.notes || "");
+      setNotes(editableDocument.notes || "");
+      setTransportationCost(editableDocument.transportationCost || "0");
       setItems(
         result.items.map((item) => ({
           productId: item.productId || "",
@@ -339,7 +344,7 @@ export function SalesManager({ orgSlug }: { orgSlug: string }) {
       );
       setOpen(true);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not load quotation.");
+      setError(e instanceof Error ? e.message : "Could not load sales document.");
     } finally {
       setLoadingQuotation("");
     }
@@ -362,6 +367,7 @@ export function SalesManager({ orgSlug }: { orgSlug: string }) {
         dueDate,
         placeOfSupplyStateCode: placeOfSupply,
         notes,
+        transportationCost: Number(transportationCost || 0),
         items: items.map((line, index) => {
           const product = products.find((p) => p.id === line.productId);
           const description = product?.name || line.description.trim();
@@ -407,6 +413,7 @@ export function SalesManager({ orgSlug }: { orgSlug: string }) {
       setEditingQuotationId("");
       setItems([emptyLine()]);
       setNotes("");
+      setTransportationCost("0");
       setDueDate("");
       await load();
     } catch (e) {
@@ -695,7 +702,7 @@ export function SalesManager({ orgSlug }: { orgSlug: string }) {
                                   loadingQuotation === document.id ||
                                   Boolean(converting)
                                 }
-                                onClick={() => editQuotation(document)}
+                                onClick={() => editDocument(document)}
                                 className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
                               >
                                 {loadingQuotation === document.id ? (
@@ -733,18 +740,28 @@ export function SalesManager({ orgSlug }: { orgSlug: string }) {
                             </span>
                           )
                         ) : document.status === "draft" ? (
-                          <button
-                            disabled={posting === document.id}
-                            onClick={() => postInvoice(document)}
-                            className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 px-2.5 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-50 disabled:opacity-50"
-                          >
-                            {posting === document.id ? (
-                              <LoaderCircle size={13} className="animate-spin" />
-                            ) : (
-                              <Send size={13} />
-                            )}
-                            Post
-                          </button>
+                          <div className="flex gap-2">
+                            <button
+                              disabled={loadingQuotation === document.id}
+                              onClick={() => editDocument(document)}
+                              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                            >
+                              {loadingQuotation === document.id ? <LoaderCircle size={13} className="animate-spin" /> : <Pencil size={13} />}
+                              Edit
+                            </button>
+                            <button
+                              disabled={posting === document.id}
+                              onClick={() => postInvoice(document)}
+                              className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 px-2.5 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-50 disabled:opacity-50"
+                            >
+                              {posting === document.id ? (
+                                <LoaderCircle size={13} className="animate-spin" />
+                              ) : (
+                                <Send size={13} />
+                              )}
+                              Post
+                            </button>
+                          </div>
                         ) : (
                           <span className="text-xs text-slate-400">
                             In ledger
@@ -844,10 +861,11 @@ export function SalesManager({ orgSlug }: { orgSlug: string }) {
                         maxLength={2}
                       />
                       <input
+                        required
                         value={quickCustomer.phone}
                         onChange={(e) => setQuickCustomer((current) => ({ ...current, phone: e.target.value }))}
                         className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm"
-                        placeholder="Phone"
+                        placeholder="Mobile number"
                       />
                       <input
                         value={quickCustomer.email}
@@ -1173,6 +1191,22 @@ export function SalesManager({ orgSlug }: { orgSlug: string }) {
                 />
               </label>
               <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+                <label>
+                  <span className="mb-1.5 block text-sm font-medium text-slate-700">
+                    Transportation cost
+                  </span>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={transportationCost}
+                    onChange={(e) => setTransportationCost(e.target.value)}
+                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm"
+                    placeholder="0.00"
+                  />
+                </label>
+              </div>
+              <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
                 {preview ? (
                   <div className="ml-auto max-w-sm space-y-2 text-sm">
                     <div className="flex justify-between text-slate-500">
@@ -1205,13 +1239,17 @@ export function SalesManager({ orgSlug }: { orgSlug: string }) {
                         <span>{rupees(Number(preview.igstTotal))}</span>
                       </div>
                     )}
+                    <div className="flex justify-between text-slate-500">
+                      <span>Transportation cost</span>
+                      <span>{rupees(Number(transportationCost || 0))}</span>
+                    </div>
                     <div className="flex justify-between border-t border-slate-200 pt-2 text-base font-bold text-slate-900">
                       <span>
                         {activeDocument === "quotation"
                           ? "Quotation total"
                           : "Invoice total"}
                       </span>
-                      <span>{rupees(Number(preview.grandTotal))}</span>
+                      <span>{rupees(Number(preview.grandTotal) + Number(transportationCost || 0))}</span>
                     </div>
                   </div>
                 ) : (

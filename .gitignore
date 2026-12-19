@@ -13,6 +13,15 @@ coverage/
 *.sqlite-*
 *.db
 *.db-*
+data/*.sqlite
+data/*.sqlite3
+data/*.sqlite-*
+data/*.db
+data/*.db-*
+data/**/*.dump
+data/**/*.backup
+data/**/*.bak
+backups/
 .DS_Store
 .vercel/
 *.tsbuildinfo

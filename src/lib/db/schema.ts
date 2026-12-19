@@ -265,6 +265,7 @@ export const invoices = pgTable("invoices", {
   igstTotal: numeric("igst_total", { precision: 18, scale: 2 }).notNull().default("0"),
   cessTotal: numeric("cess_total", { precision: 18, scale: 2 }).notNull().default("0"),
   roundOff: numeric("round_off", { precision: 18, scale: 2 }).notNull().default("0"),
+  transportationCost: numeric("transportation_cost", { precision: 18, scale: 2 }).notNull().default("0"),
   grandTotal: numeric("grand_total", { precision: 18, scale: 2 }).notNull().default("0"),
   amountPaid: numeric("amount_paid", { precision: 18, scale: 2 }).notNull().default("0"),
   notes: text("notes"),

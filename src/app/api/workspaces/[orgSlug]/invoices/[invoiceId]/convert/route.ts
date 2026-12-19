@@ -91,6 +91,7 @@ export async function POST(request: Request, { params }: RouteContext) {
         igstTotal: quotation.igstTotal,
         cessTotal: quotation.cessTotal,
         roundOff: quotation.roundOff,
+        transportationCost: quotation.transportationCost,
         grandTotal: quotation.grandTotal,
         amountPaid: "0.00",
         notes: quotation.notes,

@@ -17,6 +17,7 @@ export type SalesDocumentData = {
     igstTotal: string;
     cessTotal: string;
     roundOff: string;
+    transportationCost?: string;
     grandTotal: string;
     notes: string | null;
   };
@@ -232,6 +233,7 @@ export function createSalesDocumentPdf(data: SalesDocumentData): Blob {
     ["Taxable value", document.taxableTotal],
     ["GST", String(Number(document.cgstTotal) + Number(document.sgstTotal) + Number(document.igstTotal) + Number(document.cessTotal))],
     ["Round off", document.roundOff],
+    ["Transportation cost", document.transportationCost || "0"],
   ];
   pdf.setFont("helvetica", "normal");
   pdf.setFontSize(8);

@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { organizationModules } from "@/lib/db/schema";
 import { Sidebar } from "@/components/sidebar";
@@ -20,7 +20,10 @@ export default async function WorkspaceLayout({
 
   const enabledRows = await db.select({ key: organizationModules.moduleKey })
     .from(organizationModules)
-    .where(eq(organizationModules.organizationId, membership.organizationId));
+    .where(and(
+      eq(organizationModules.organizationId, membership.organizationId),
+      eq(organizationModules.enabled, true),
+    ));
   const enabledModules = enabledRows.map(row => row.key);
 
   return (
@@ -44,7 +47,7 @@ export default async function WorkspaceLayout({
             </div>
           </div>
         </header>
-        <div className="mx-auto max-w-[1440px] p-5 md:p-8">{children}</div>
+        <div className="mx-auto max-w-360 p-5 md:p-8">{children}</div>
       </main>
     </div>
   );
