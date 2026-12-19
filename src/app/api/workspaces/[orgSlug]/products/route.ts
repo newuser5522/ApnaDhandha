@@ -20,7 +20,6 @@ export async function GET(request: Request, { params }: RouteContext) {
 
   const rows = await db.select({
     id: products.id,
-    imageAssetId: products.imageAssetId,
     sku: products.sku,
     name: products.name,
     kind: products.kind,
