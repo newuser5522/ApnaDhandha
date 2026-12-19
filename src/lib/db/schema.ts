@@ -189,9 +189,20 @@ export const parties = pgTable("parties", {
   uniqueIndex("party_id_org_uq").on(t.id, t.organizationId),
 ]);
 
+export const productImageAssets = pgTable("product_image_assets", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  organizationId: uuid("organization_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+  mimeType: varchar("mime_type", { length: 40 }).notNull(),
+  base64Data: text("base64_data").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [
+  uniqueIndex("product_image_asset_id_org_uq").on(t.id, t.organizationId),
+]);
+
 export const products = pgTable("products", {
   id: uuid("id").defaultRandom().primaryKey(),
   organizationId: uuid("organization_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+  imageAssetId: uuid("image_asset_id"),
   sku: varchar("sku", { length: 80 }).notNull(),
   name: varchar("name", { length: 220 }).notNull(),
   description: text("description"),
@@ -211,6 +222,12 @@ export const products = pgTable("products", {
   uniqueIndex("products_org_sku_uq").on(t.organizationId, t.sku),
   uniqueIndex("product_id_org_uq").on(t.id, t.organizationId),
   index("products_org_name_idx").on(t.organizationId, t.name),
+  index("products_image_asset_idx").on(t.imageAssetId),
+  foreignKey({
+    columns: [t.imageAssetId, t.organizationId],
+    foreignColumns: [productImageAssets.id, productImageAssets.organizationId],
+    name: "products_image_asset_org_fk",
+  }),
 ]);
 
 export const warehouses = pgTable("warehouses", {

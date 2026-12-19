@@ -1,9 +1,12 @@
 type EmailMessage = { to: string; subject: string; html: string; text: string };
 
-export async function sendTransactionalEmail(message: EmailMessage): Promise<void> {
+export async function sendTransactionalEmail(message: EmailMessage): Promise<"email" | "development_code"> {
   const apiKey = process.env.RESEND_API_KEY;
   const from = process.env.EMAIL_FROM;
   if (!apiKey || !from) {
+    if (process.env.NODE_ENV === "development") {
+      return "development_code";
+    }
     throw new Error("Email is not configured. Set RESEND_API_KEY and EMAIL_FROM before enabling account registration.");
   }
 
@@ -22,4 +25,6 @@ export async function sendTransactionalEmail(message: EmailMessage): Promise<voi
     console.error("Transactional email provider rejected a message.", response.status, detail.slice(0, 500));
     throw new Error("We could not send the verification email. Please try again later.");
   }
+
+  return "email";
 }

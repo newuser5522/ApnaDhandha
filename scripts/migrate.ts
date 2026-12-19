@@ -13,6 +13,7 @@ async function main() {
     "0001_initial",
     "0002_allow_unverified_registration",
     "0003_quotation_conversions",
+    "0004_product_image_assets",
   ] as const;
   const client = postgres(connectionString, {
     max: 1,

@@ -20,6 +20,10 @@ function isDate(value: unknown): value is string {
   return !Number.isNaN(date.getTime()) && date.toISOString().slice(0,10) === value;
 }
 
+function isUuid(value: string) {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+}
+
 function financialYear(date: string): string {
   const [year, month] = date.split("-").map(Number);
   const start = month >= 4 ? year : year - 1;
@@ -128,9 +132,16 @@ export async function POST(request: Request, { params }: RouteContext) {
     ? data.placeOfSupplyStateCode : party.stateCode || organization.stateCode;
 
   if (!Array.isArray(data.items) || data.items.length < 1 || data.items.length > 250) return jsonError("Add between 1 and 250 line items.");
+  if (data.items.some(item => !item || typeof item !== "object" || Array.isArray(item))) {
+    return jsonError("Each document line must be an object.");
+  }
 
   const rawItems = data.items as Record<string, unknown>[];
+  if (rawItems.some(item => item.productId != null && typeof item.productId !== "string")) {
+    return jsonError("A selected product is invalid.");
+  }
   const productIds = [...new Set(rawItems.map(item => typeof item.productId === "string" ? item.productId : "").filter(Boolean))];
+  if (productIds.some(productId => !isUuid(productId))) return jsonError("One or more selected products are invalid.");
   const catalog = productIds.length ? await db.select({
     id: products.id, name: products.name, sku: products.sku, unit: products.unit,
     hsnSac: products.hsnSac, gstRate: products.gstRate,
@@ -148,6 +159,8 @@ export async function POST(request: Request, { params }: RouteContext) {
   for (const [index, raw] of rawItems.entries()) {
     const itemProduct = typeof raw.productId === "string" ? productsById.get(raw.productId) : undefined;
     const description = itemProduct?.name ?? (typeof raw.description === "string" ? raw.description.trim() : "");
+    const unit = typeof raw.unit === "string" && raw.unit.trim() ? raw.unit.trim() : "pcs";
+    const hsnSac = typeof raw.hsnSac === "string" && raw.hsnSac.trim() ? raw.hsnSac.trim().toUpperCase() : null;
     const quantity = Number(raw.quantity);
     const unitPrice = raw.unitPrice === undefined || raw.unitPrice === "" ?
       Number(type === "purchase_bill" || type === "purchase_order" ? itemProduct?.purchasePrice ?? 0 : itemProduct?.salePrice ?? 0)
@@ -162,10 +175,12 @@ export async function POST(request: Request, { params }: RouteContext) {
       gstRate,
       cessRate,
       productId: itemProduct?.id ?? null,
-      hsnSac: itemProduct?.hsnSac ?? (typeof raw.hsnSac === "string" ? raw.hsnSac : null),
-      unit: itemProduct?.unit ?? (typeof raw.unit === "string" ? raw.unit : "pcs"),
+      hsnSac: itemProduct?.hsnSac ?? hsnSac,
+      unit: itemProduct?.unit ?? unit,
     });
     if (!description) return jsonError(`Enter a description for line ${index + 1}.`);
+    if (unit.length > 24) return jsonError(`Enter a valid unit for line ${index + 1}.`);
+    if (hsnSac && !/^[A-Z0-9]{4,12}$/.test(hsnSac)) return jsonError(`Enter a valid HSN/SAC code for line ${index + 1}.`);
   }
 
   let totals;

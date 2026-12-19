@@ -2,9 +2,13 @@
 
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { Archive, CirclePlus, LoaderCircle, Pencil, Search, X } from "lucide-react";
+import Image from "next/image";
+import { ProductPriceListImporter } from "@/components/product-price-list-importer";
+import { apiErrorMessage, readApiResponse } from "@/lib/client-api-response";
 
 type Field = { key: string; label: string; placeholder?: string; kind?: "text" | "email" | "number" | "select"; options?: string[]; required?: boolean; wide?: boolean };
 type RecordItem = Record<string, unknown> & { id: string };
+type RecordsResponse = { parties?: RecordItem[]; products?: RecordItem[]; error?: string };
 
 const configs = {
   parties: {
@@ -40,7 +44,7 @@ const configs = {
       {key:"purchasePrice",label:"Purchase price (₹)",kind:"number"},
     ] as Field[],
     columns: [
-      ["sku","SKU"],["name","Name"],["kind","Type"],["unit","Unit"],["gstRate","GST"],["salePrice","Sale price"],
+      ["imageAssetId","Image"],["sku","SKU"],["name","Name"],["kind","Type"],["unit","Unit"],["gstRate","GST"],["salePrice","Sale price"],
     ] as [string,string][],
   },
 } as const;
@@ -80,20 +84,20 @@ export function RecordsManager({ orgSlug, kind }: { orgSlug: string; kind: "part
     setBusy(true);
     try {
       const response = await fetch(endpoint, { credentials:"same-origin", cache:"no-store" });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Could not load records.");
+      const data = await readApiResponse<RecordsResponse>(response, `Loading ${config.title.toLowerCase()}`);
+      if (!response.ok) throw new Error(apiErrorMessage(data, "Could not load records."));
       setRows(data[kind] || []);
     } catch (loadError) {
       setError(loadError instanceof Error ? loadError.message : "Could not load records.");
     } finally { setBusy(false); }
-  }, [endpoint, kind]);
+  }, [endpoint, kind, config.title]);
 
   useEffect(() => { load(); }, [load]);
 
   const visible = useMemo(() => {
     const q = search.trim().toLowerCase();
     if (!q) return rows;
-    return rows.filter(row => config.columns.some(([key]) => String(row[key] ?? "").toLowerCase().includes(q)));
+    return rows.filter(row => config.columns.some(([key]) => key !== "imageAssetId" && String(row[key] ?? "").toLowerCase().includes(q)));
   }, [rows, search, config.columns]);
 
   function openCreate() {
@@ -155,7 +159,10 @@ export function RecordsManager({ orgSlug, kind }: { orgSlug: string; kind: "part
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div><p className="text-sm text-slate-500">Business records</p><h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900">{config.title}</h1><p className="mt-1 text-sm text-slate-500">{config.description}</p></div>
-        <button onClick={openCreate} className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700"><CirclePlus size={17}/>Add {config.singular}</button>
+        <div className="flex flex-wrap gap-2">
+          {kind === "products" && <ProductPriceListImporter orgSlug={orgSlug} onImported={load}/>}
+          <button onClick={openCreate} className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700"><CirclePlus size={17}/>Add {config.singular}</button>
+        </div>
       </div>
 
       {notice && <div role="status" className="flex items-center justify-between rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{notice}<button onClick={()=>setNotice("")} aria-label="Dismiss"><X size={15}/></button></div>}
@@ -167,12 +174,12 @@ export function RecordsManager({ orgSlug, kind }: { orgSlug: string; kind: "part
           <span className="text-xs text-slate-500">{visible.length} records</span>
         </div>
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[760px] text-left text-sm">
+          <table className="w-full min-w-190 text-left text-sm">
             <thead className="bg-slate-50 text-xs text-slate-500"><tr>{config.columns.map(([key,label])=><th key={key} className="px-4 py-3 font-semibold">{label}</th>)}<th className="px-4 py-3 text-right font-semibold">Actions</th></tr></thead>
             <tbody>
               {busy ? <tr><td colSpan={config.columns.length+1} className="px-4 py-12 text-center text-slate-500"><LoaderCircle size={18} className="mx-auto mb-2 animate-spin"/>Loading records...</td></tr>
               : visible.length === 0 ? <tr><td colSpan={config.columns.length+1} className="px-4 py-12 text-center text-slate-500">{search ? "No matching records." : `No ${config.title.toLowerCase()} yet. Add your first record.`}</td></tr>
-              : visible.map(row=><tr key={row.id} className="border-t border-slate-100 hover:bg-slate-50/60">{config.columns.map(([key])=><td key={key} className="max-w-64 truncate px-4 py-3.5 text-slate-700">{display(row[key],key)}</td>)}<td className="px-4 py-3.5"><div className="flex justify-end gap-1"><button onClick={()=>openEdit(row)} className="rounded-md p-2 text-slate-500 hover:bg-indigo-50 hover:text-indigo-700" aria-label="Edit"><Pencil size={15}/></button><button onClick={()=>archive(row)} className="rounded-md p-2 text-slate-500 hover:bg-red-50 hover:text-red-700" aria-label="Archive"><Archive size={15}/></button></div></td></tr>)}
+              : visible.map(row=><tr key={row.id} className="border-t border-slate-100 hover:bg-slate-50/60">{config.columns.map(([key])=><td key={key} className={key === "imageAssetId" ? "px-4 py-2" : "max-w-64 truncate px-4 py-3.5 text-slate-700"}>{key === "imageAssetId" ? (row.imageAssetId ? <Image src={`/api/workspaces/${encodeURIComponent(orgSlug)}/products/${encodeURIComponent(row.id)}/image`} alt={`${String(row.name ?? "Product")} thumbnail`} width={40} height={40} unoptimized className="h-10 w-10 rounded-md object-cover"/> : <span className="text-slate-400">—</span>) : display(row[key],key)}</td>)}<td className="px-4 py-3.5"><div className="flex justify-end gap-1"><button onClick={()=>openEdit(row)} className="rounded-md p-2 text-slate-500 hover:bg-indigo-50 hover:text-indigo-700" aria-label="Edit"><Pencil size={15}/></button><button onClick={()=>archive(row)} className="rounded-md p-2 text-slate-500 hover:bg-red-50 hover:text-red-700" aria-label="Archive"><Archive size={15}/></button></div></td></tr>)}
             </tbody>
           </table>
         </div>

@@ -83,7 +83,9 @@ export function AuthPanel({
           return;
         }
         setStep("verify");
-        setNotice("We sent a six-digit verification code to your email. Check your inbox and spam folder.");
+        setNotice(result.verificationChannel === "development_code"
+          ? `Development verification code: ${result.developmentVerificationCode}. Email delivery is not configured.`
+          : "We sent a six-digit verification code to your email. Check your inbox and spam folder.");
         return;
       }
 

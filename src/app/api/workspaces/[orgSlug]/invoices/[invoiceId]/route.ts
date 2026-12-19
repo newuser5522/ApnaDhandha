@@ -30,45 +30,139 @@ function isUuid(value: string) {
 
 export async function GET(_request: Request, { params }: RouteContext) {
   const { orgSlug, invoiceId } = await params;
-  if (!isUuid(invoiceId)) return jsonError("Quotation not found.", 404);
+  if (!isUuid(invoiceId)) return jsonError("Sales document not found.", 404);
   const membership = await workspaceForModuleRequest(orgSlug, "sales");
   if (!membership) return jsonError("Workspace not found, access denied, or module disabled.", 404);
 
-  const [quotation] = await db.select({
+  const [row] = await db.select({
     id: invoices.id,
     documentNumber: invoices.documentNumber,
+    type: invoices.type,
     partyId: invoices.partyId,
     issueDate: invoices.issueDate,
     dueDate: invoices.dueDate,
     placeOfSupplyStateCode: invoices.placeOfSupplyStateCode,
     status: invoices.status,
+    currency: invoices.currency,
+    subtotal: invoices.subtotal,
+    discountTotal: invoices.discountTotal,
+    taxableTotal: invoices.taxableTotal,
+    cgstTotal: invoices.cgstTotal,
+    sgstTotal: invoices.sgstTotal,
+    igstTotal: invoices.igstTotal,
+    cessTotal: invoices.cessTotal,
+    roundOff: invoices.roundOff,
+    grandTotal: invoices.grandTotal,
     notes: invoices.notes,
-  }).from(invoices).where(and(
-    eq(invoices.id, invoiceId),
-    eq(invoices.organizationId, membership.organizationId),
-    eq(invoices.type, "quotation"),
-  )).limit(1);
-  if (!quotation) return jsonError("Quotation not found.", 404);
+    organizationName: organizations.name,
+    organizationLegalName: organizations.legalName,
+    organizationGstin: organizations.gstin,
+    organizationStateCode: organizations.stateCode,
+    partyName: parties.displayName,
+    partyLegalName: parties.legalName,
+    partyGstin: parties.gstin,
+    partyStateCode: parties.stateCode,
+    partyPhone: parties.phone,
+    partyEmail: parties.email,
+    partyBillingAddress: parties.billingAddress,
+  }).from(invoices)
+    .innerJoin(parties, and(
+      eq(invoices.partyId, parties.id),
+      eq(invoices.organizationId, parties.organizationId),
+    ))
+    .innerJoin(organizations, eq(invoices.organizationId, organizations.id))
+    .where(and(
+      eq(invoices.id, invoiceId),
+      eq(invoices.organizationId, membership.organizationId),
+    )).limit(1);
+  if (!row || (row.type !== "quotation" && row.type !== "sales_invoice")) {
+    return jsonError("Sales document not found.", 404);
+  }
 
   const items = await db.select({
     productId: invoiceItems.productId,
     description: invoiceItems.description,
+    hsnSac: invoiceItems.hsnSac,
+    unit: invoiceItems.unit,
     quantity: invoiceItems.quantity,
     unitPrice: invoiceItems.unitPrice,
     discountAmount: invoiceItems.discountAmount,
+    taxableValue: invoiceItems.taxableValue,
+    gstRate: invoiceItems.gstRate,
+    cgstAmount: invoiceItems.cgstAmount,
+    sgstAmount: invoiceItems.sgstAmount,
+    igstAmount: invoiceItems.igstAmount,
+    cessAmount: invoiceItems.cessAmount,
+    lineTotal: invoiceItems.lineTotal,
   }).from(invoiceItems).where(and(
-    eq(invoiceItems.invoiceId, quotation.id),
+    eq(invoiceItems.invoiceId, row.id),
     eq(invoiceItems.organizationId, membership.organizationId),
   ));
 
-  const [conversion] = await db.select({
-    invoiceId: quotationConversions.invoiceId,
-  }).from(quotationConversions).where(and(
-    eq(quotationConversions.quotationId, quotation.id),
-    eq(quotationConversions.organizationId, membership.organizationId),
-  )).limit(1);
+  const document = {
+    id: row.id,
+    documentNumber: row.documentNumber,
+    type: row.type,
+    partyId: row.partyId,
+    issueDate: row.issueDate,
+    dueDate: row.dueDate,
+    placeOfSupplyStateCode: row.placeOfSupplyStateCode,
+    status: row.status,
+    currency: row.currency,
+    subtotal: row.subtotal,
+    discountTotal: row.discountTotal,
+    taxableTotal: row.taxableTotal,
+    cgstTotal: row.cgstTotal,
+    sgstTotal: row.sgstTotal,
+    igstTotal: row.igstTotal,
+    cessTotal: row.cessTotal,
+    roundOff: row.roundOff,
+    grandTotal: row.grandTotal,
+    notes: row.notes,
+  };
+  const organization = {
+    name: row.organizationName,
+    legalName: row.organizationLegalName,
+    gstin: row.organizationGstin,
+    stateCode: row.organizationStateCode,
+  };
+  const party = {
+    name: row.partyName,
+    legalName: row.partyLegalName,
+    gstin: row.partyGstin,
+    stateCode: row.partyStateCode,
+    phone: row.partyPhone,
+    email: row.partyEmail,
+    billingAddress: row.partyBillingAddress,
+  };
 
-  return noStoreJson({ quotation: { ...quotation, convertedInvoiceId: conversion?.invoiceId ?? null }, items });
+  if (row.type === "quotation") {
+    const [conversion] = await db.select({
+      invoiceId: quotationConversions.invoiceId,
+    }).from(quotationConversions).where(and(
+      eq(quotationConversions.quotationId, row.id),
+      eq(quotationConversions.organizationId, membership.organizationId),
+    )).limit(1);
+    return noStoreJson({
+      document,
+      organization,
+      party,
+      items,
+      quotation: {
+        id: document.id,
+        documentNumber: document.documentNumber,
+        partyId: document.partyId,
+        issueDate: document.issueDate,
+        dueDate: document.dueDate,
+        placeOfSupplyStateCode: document.placeOfSupplyStateCode,
+        status: document.status,
+        notes: document.notes,
+        convertedInvoiceId: conversion?.invoiceId ?? null,
+      },
+    });
+  }
+
+  return noStoreJson({ document, organization, party, items });
 }
 
 export async function PATCH(request: Request, { params }: RouteContext) {
@@ -118,6 +212,9 @@ export async function PATCH(request: Request, { params }: RouteContext) {
     ? data.placeOfSupplyStateCode
     : party.stateCode || organization.stateCode;
   const rawItems = data.items as Record<string, unknown>[];
+  if (rawItems.some(item => item.productId != null && typeof item.productId !== "string")) {
+    return jsonError("A selected product is invalid.");
+  }
   const productIds = [...new Set(rawItems.map(item => typeof item.productId === "string" ? item.productId : "").filter(Boolean))];
   if (productIds.some(productId => !isUuid(productId))) return jsonError("One or more selected products are invalid.");
   const catalog = productIds.length ? await db.select({
@@ -140,6 +237,10 @@ export async function PATCH(request: Request, { params }: RouteContext) {
     const product = typeof raw.productId === "string" ? productsById.get(raw.productId) : undefined;
     const description = product?.name ?? (typeof raw.description === "string" ? raw.description.trim() : "");
     if (!description) return jsonError(`Enter a description for line ${index + 1}.`);
+    const unit = typeof raw.unit === "string" && raw.unit.trim() ? raw.unit.trim() : "pcs";
+    const hsnSac = typeof raw.hsnSac === "string" && raw.hsnSac.trim() ? raw.hsnSac.trim().toUpperCase() : null;
+    if (unit.length > 24) return jsonError(`Enter a valid unit for line ${index + 1}.`);
+    if (hsnSac && !/^[A-Z0-9]{4,12}$/.test(hsnSac)) return jsonError(`Enter a valid HSN/SAC code for line ${index + 1}.`);
     lineInputs.push({
       description,
       quantity: Number(raw.quantity),
@@ -149,8 +250,8 @@ export async function PATCH(request: Request, { params }: RouteContext) {
       discountAmount: Number(raw.discountAmount ?? 0),
       gstRate: Number(product?.gstRate ?? raw.gstRate ?? 0),
       productId: product?.id ?? null,
-      hsnSac: product?.hsnSac ?? (typeof raw.hsnSac === "string" ? raw.hsnSac : null),
-      unit: product?.unit ?? (typeof raw.unit === "string" ? raw.unit : "pcs"),
+      hsnSac: product?.hsnSac ?? hsnSac,
+      unit: product?.unit ?? unit,
     });
   }
 

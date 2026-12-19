@@ -92,8 +92,9 @@ export async function POST(request: Request) {
     attempts: 0,
   });
 
+  let verificationChannel: "email" | "development_code";
   try {
-    await sendTransactionalEmail({
+    verificationChannel = await sendTransactionalEmail({
       to: email,
       subject: "Verify your ApnaDhandha account",
       text: `Your ApnaDhandha verification code is ${code}. It expires in 10 minutes. If you did not request this, ignore this email.`,
@@ -105,5 +106,11 @@ export async function POST(request: Request) {
     return jsonError("Email verification is temporarily unavailable. Please try again later.", 503);
   }
 
-  return noStoreJson({ sent: true, verificationRequired: true, expiresInSeconds: 600 }, 202);
+  return noStoreJson({
+    sent: true,
+    verificationRequired: true,
+    verificationChannel,
+    developmentVerificationCode: verificationChannel === "development_code" ? code : undefined,
+    expiresInSeconds: 600,
+  }, 202);
 }
